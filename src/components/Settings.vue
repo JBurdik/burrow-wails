@@ -648,6 +648,25 @@
           <div class="h-px bg-border" />
 
           <div class="flex flex-col gap-2.5">
+            <span class="s-label">Working mascot</span>
+            <span class="text-[11px] text-muted-foreground">Runs across a chat while its agent works.</span>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="m in MASCOTS"
+                :key="m.id"
+                type="button"
+                class="flex flex-col items-center gap-1 rounded-lg border px-3 py-2 text-[11px] transition-colors"
+                :class="ui.workingMascot === m.id ? 'border-primary bg-hover text-foreground' : 'border-border text-muted-foreground hover:bg-hover'"
+                :aria-pressed="ui.workingMascot === m.id"
+                @click="ui.workingMascot = m.id"
+              >
+                <WorkingMascot :id="m.id" />
+                {{ m.name }}
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-2.5">
             <span class="s-label">🐾 Terminal Pets</span>
             <div class="flex items-center gap-4 s-row">
               <div class="flex flex-1 min-w-0 flex-col gap-0.5">
@@ -1361,6 +1380,8 @@ import { useKeybindingsStore } from "@/stores/keybindings";
 import { FIXED_SHORTCUTS } from "@/lib/keymap";
 import qrcode from "qrcode-generator";
 import { effortLabel, effortsFor, ensureModels, visibleModelsFor, parseTextGenerationValue, textGenerationValue } from "@/lib/chatModels";
+import { MASCOTS } from "@/lib/mascots";
+import WorkingMascot from "@/components/WorkingMascot.vue";
 import {
   activeEnvironmentId,
   desktopUsesRemote,

@@ -428,9 +428,9 @@
         </template>
       </div>
 
-      <!-- Working line: a running dachshund, a playful verb, the clock. -->
+      <!-- Working line: a running mascot, a playful verb, the clock. -->
       <div v-if="busy" class="flex items-center gap-2 px-4 py-2">
-        <span class="working-dog" aria-hidden="true" />
+        <WorkingMascot />
         <span class="text-[13px] text-secondary-foreground">{{ workingVerb }}…</span>
         <span class="text-[12px] tabular-nums text-muted-foreground">{{ workingElapsed }}</span>
       </div>
@@ -938,6 +938,7 @@ import ComposerSuggestions from "@/components/composer/ComposerSuggestions.vue";
 import ComposerImages from "@/components/composer/ComposerImages.vue";
 import ComposerStash from "@/components/composer/ComposerStash.vue";
 import { isStashShortcut } from "@/lib/promptStash";
+import WorkingMascot from "@/components/WorkingMascot.vue";
 import ComposerPill, { type ComposerPillItem } from "@/components/composer/ComposerPill.vue";
 import { useComposerCompletion } from "@/lib/composerCompletion";
 import CodexUserInputPanel from "@/components/CodexUserInputPanel.vue";
@@ -3780,10 +3781,6 @@ defineExpose({ sendMessage, focusInput, selectModel, selectedModel, getPermMode,
 .worked-bar { display: flex; width: 100%; align-items: center; gap: 9px; padding: 9px 14px; border: none; border-radius: 12px; font-size: 13.5px; text-align: left; cursor: pointer; background: color-mix(in srgb, var(--chat-text) 4%, var(--chat-bg)); }
 .worked-bar:hover { background: color-mix(in srgb, var(--chat-text) 7%, var(--chat-bg)); }
 .worked-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--chat-border); font-size: 11.5px; color: var(--chat-text-secondary); }
-/* 8 frames of 40x20 in one strip (assets/dachshund-run.png). */
-.working-dog { width: 40px; height: 20px; flex-shrink: 0; background: url("../assets/dachshund-run.png") 0 0 / 320px 20px no-repeat; image-rendering: pixelated; animation: working-dog-run .8s steps(8) infinite reverse; /* the strip's leg cycle runs backwards */ }
-@keyframes working-dog-run { to { background-position: -320px 0; } }
-@media (prefers-reduced-motion: reduce) { .working-dog { animation: none; } }
 
 /* Inline diff card (changed-files row). */
 .diff-card { border: 1px solid var(--chat-border); border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--chat-text) 2%, var(--chat-bg)); }

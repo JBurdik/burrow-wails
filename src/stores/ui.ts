@@ -104,6 +104,7 @@ interface Prefs {
   petsEnabled: boolean; // master toggle for the free-roam pixel critters overlay
   petsSpeech: boolean; // pets squeak status quips in speech bubbles
   petsLeveling: boolean; // pets grow + earn hats the more turns their agent finishes
+  workingMascot: string; // id from src/lib/mascots.ts — the critter running on a chat's working line
   // ── Floating mission-control chat ──
   floatChatEnabled: boolean; // master toggle for the bottom-right control chat button
   floatChatOpen: boolean; // expanded (true) vs collapsed to a button (false)
@@ -225,6 +226,7 @@ const DEFAULT_PREFS: Prefs = {
   petsEnabled: false,
   petsSpeech: true,
   petsLeveling: true,
+  workingMascot: "dachshund",
   floatChatEnabled: true,
   floatChatOpen: false,
   sidebarHidden: false,
@@ -378,6 +380,7 @@ export const useUIStore = defineStore("ui", () => {
   const petsEnabled = ref(loaded.petsEnabled);
   const petsSpeech = ref(loaded.petsSpeech);
   const petsLeveling = ref(loaded.petsLeveling);
+  const workingMascot = ref(loaded.workingMascot);
   const floatChatEnabled = ref(loaded.floatChatEnabled);
   const floatChatOpen = ref(loaded.floatChatOpen);
 
@@ -459,6 +462,7 @@ export const useUIStore = defineStore("ui", () => {
     petsEnabled.value = p.petsEnabled;
     petsSpeech.value = p.petsSpeech;
     petsLeveling.value = p.petsLeveling;
+    workingMascot.value = p.workingMascot;
     floatChatEnabled.value = p.floatChatEnabled;
     floatChatOpen.value = p.floatChatOpen;
     sidebarVisible.value = !(p.sidebarHidden ?? false);
@@ -663,6 +667,7 @@ export const useUIStore = defineStore("ui", () => {
         petsEnabled: petsEnabled.value,
         petsSpeech: petsSpeech.value,
         petsLeveling: petsLeveling.value,
+        workingMascot: workingMascot.value,
         floatChatEnabled: floatChatEnabled.value,
         floatChatOpen: floatChatOpen.value,
         sidebarHidden: !sidebarVisible.value,
@@ -703,7 +708,7 @@ export const useUIStore = defineStore("ui", () => {
      soundEnabled, soundDoneEnabled, soundWaitingEnabled, soundDoneId, soundDoneCustomPath,
      soundWaitingId, soundWaitingCustomPath, soundVolume, rightPanelVisible, maxAgents, mcpMaxDepth, debugOverlay, debugIds, floatCorner, worktreesDir, defaultProjectDir, mode,
      ntfyEnabled, ntfyServer, ntfyTopic, ntfyToken, ntfyEvents, ntfyOnlyWhenAway,
-     petsEnabled, petsSpeech, petsLeveling, floatChatEnabled, floatChatOpen,
+     petsEnabled, petsSpeech, petsLeveling, workingMascot, floatChatEnabled, floatChatOpen,
      sidebarVisible, sidebarWidth, rightPanelWidth, toastPosition, defaultChatAgent, spawnMode, channelMarker, chatAutoSleepMinutes, chatRecaps, worktreeFromOrigin, subagentAutoDeliver, coreAtLogin, floatPopouts, activityLog, sidebarInbox, holdToQuit, trayHotkey, worktreeCleanupMerged, worktreeCleanupInactive, worktreeCleanupInactiveDays, textGenerationModel, textGenerationPolicy, textGenerationRules],
     () => {
       savePrefs();
@@ -998,6 +1003,7 @@ export const useUIStore = defineStore("ui", () => {
     petsEnabled,
     petsSpeech,
     petsLeveling,
+    workingMascot,
     floatChatEnabled,
     floatChatOpen,
     toggleFloatChat,
