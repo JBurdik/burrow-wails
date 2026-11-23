@@ -679,7 +679,10 @@ func (a *App) GenerateChatTitle(cwd, selection, policyKind, text string) string 
 		"- title should summarize the user's request, not restate it verbatim",
 		"- keep it short and specific (3-8 words)",
 		"- avoid quotes, filler, prefixes, and trailing punctuation",
-		"- name the task, not the conversation (\"Fix PTY status dots\", not \"User asks about dots\")",
+		// ponytail: placeholder, not a real topic — the on-device Apple model
+		// copied a concrete example ("Fix PTY status dots") into unrelated titles.
+		"- name the task, not the conversation (\"Fix <thing>\", not \"User asks about <thing>\")",
+		"- use only words and topics from the user message below",
 		"",
 		"User message:",
 		limitSection(text, 8000),
