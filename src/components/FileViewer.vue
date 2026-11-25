@@ -2,6 +2,10 @@
 import { computed, nextTick, watch } from "vue";
 import { PhArrowLeft, PhFileCode, PhPushPin, PhX } from "@phosphor-icons/vue";
 import CodeEditor from "./CodeEditor.vue";
+import ImageFileSurface from "./ImageFileSurface.vue";
+
+// The code editor would show a picture's bytes as text.
+const isImageFile = (path: string) => /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
 import { useFileViewerStore } from "@/stores/fileViewer";
 
 const props = defineProps<{ workspaceId: number; cwd: string }>();
@@ -84,10 +88,16 @@ watch(
     </div>
 
     <div class="relative flex min-h-0 flex-1 overflow-hidden">
-      <CodeEditor
-        v-for="file in state.files"
+      <template v-for="file in state.files" :key="file.path">
+      <ImageFileSurface
+        v-if="isImageFile(file.path)"
         v-show="state.activePath === file.path"
-        :key="file.path"
+        :path="file.path"
+        :cwd="cwd"
+      />
+      <CodeEditor
+        v-else
+        v-show="state.activePath === file.path"
         :leaf-id="file.id"
         :path="file.path"
         :cwd="cwd"
@@ -97,6 +107,7 @@ watch(
         @saved="emit('saved')"
         @error="(message) => emit('error', message)"
       />
+      </template>
     </div>
   </section>
 </template>
