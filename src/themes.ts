@@ -44,7 +44,7 @@ export interface Theme {
   animated?: { kind: AnimatedKind; color: string };
 }
 
-export type AnimatedKind = "matrix" | "stars" | "bubbles" | "rockets";
+export type AnimatedKind = "matrix" | "stars" | "bubbles" | "rockets" | "embers";
 
 // Inline meme wallpaper for the "Stonks" theme: tiled neon emoji + ALL-CAPS
 // hype text on a deep purple void, baked as a data-URI SVG so it ships offline
@@ -1305,6 +1305,7 @@ export const THEMES: Theme[] = [
       yellow: "#F5B84A",
       red: "#F0655A",
     },
+    animated: { kind: "embers", color: "#FF8A3D" },
     xterm: {
       background: "#1C1210",
       foreground: "#F0E6E2",
@@ -1349,6 +1350,7 @@ export const THEMES: Theme[] = [
       yellow: "#B07A0E",
       red: "#C8362B",
     },
+    animated: { kind: "embers", color: "#E8601C" },
     xterm: {
       background: "#FFFFFF",
       foreground: "#2B1A15",
