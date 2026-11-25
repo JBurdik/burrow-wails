@@ -15,14 +15,24 @@ const files = import.meta.glob("../assets/mascots/*-run.png", {
   import: "default",
 }) as Record<string, string>;
 
-const titleCase = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+// Display names; a file without one shows its id, title-cased.
+const NAMES: Record<string, string> = {
+  fox: "Ember",
+  hedgehog: "Bramble",
+  mole: "Pebble",
+  slime: "Puddle",
+  robot: "Rivet",
+  axolotl: "Gillbert",
+};
+
+const displayName = (id: string) => NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 
 export const MASCOTS: Mascot[] = [
   { id: "dachshund", name: "Dachshund", src: dachshund, reverse: true },
   ...Object.entries(files)
     .map(([path, src]) => {
       const id = path.split("/").pop()!.replace(/-run\.png$/, "");
-      return { id, name: titleCase(id), src, reverse: false };
+      return { id, name: displayName(id), src, reverse: false };
     })
     .sort((a, b) => a.name.localeCompare(b.name)),
 ];
