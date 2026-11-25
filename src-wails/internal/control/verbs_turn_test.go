@@ -149,3 +149,12 @@ func TestPinRefusesMissingFilesAndOtherSchemes(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTurnNeedsSuggestedSlips(t *testing.T) {
+	for in, want := range map[any]int{float64(1): 1, "1": 1, "no": 1, "Yes": 0, "2": -1, "maybe": -1, "1.5": -1, true: -1} {
+		n, err := ParseTurnNeeds(Params{"asks": []any{map[string]any{"question": "Ship?", "options": []any{"Yes", "No"}, "suggested": in}}})
+		if err != nil || n.Asks[0].Suggested != want {
+			t.Errorf("suggested %#v: got %d, %v; want %d", in, n.Asks[0].Suggested, err, want)
+		}
+	}
+}

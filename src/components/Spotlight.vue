@@ -52,7 +52,7 @@
                 :key="item.id"
                 :data-id="item.id"
                 class="s-item flex h-[38px] cursor-pointer items-center gap-3 rounded-lg px-3 transition-colors duration-75"
-                :class="selectedId === item.id ? 'bg-selected' : 'hover:bg-hover'"
+                :class="[selectedId === item.id ? 'bg-selected' : 'hover:bg-hover', { 'pl-8': item.indent }]"
                 @mouseenter="selectedId = item.id"
                 @click="item.action()"
               >
@@ -107,6 +107,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useProvidersStore } from "@/stores/providers";
 import { useScriptsStore } from "@/stores/scripts";
 import { useWorkspaceStore } from "@/stores/workspace";
+import type { Workspace } from "@/stores/workspace";
+import type { SpotlightOpts } from "@/stores/ui";
 import { useUIStore } from "@/stores/ui";
 import { compact } from "@/lib/viewport";
 import { useNotificationsStore } from "@/stores/notifications";
@@ -148,6 +150,9 @@ const resultsRef = ref<HTMLElement | null>(null);
 // ⌘⇧O / Sidebar "New chat" open the palette scoped to just projects — pick
 // one, land on the Welcome composer for it instead of jumping into a chat tab.
 const projectOnly = ref(false);
+// Set by a caller that wants the picked project back instead of opening it.
+const onPick = ref<((w: Workspace) => void) | null>(null);
+const pickCurrent = ref<number | null>(null);
 
 // --- workspace search: rg over the active project, debounced per keystroke.
 // ponytail: no index, no cache — one shell-out is faster than keeping an index
@@ -238,6 +243,8 @@ interface SpotlightItem {
   /** ⌘↵ */
   alt?: () => void;
   resumable?: boolean;
+  /** Nested row (a worktree under its repo). */
+  indent?: boolean;
 }
 
 const MUTED = "#8b8b8b";
@@ -252,33 +259,43 @@ function hit(...fields: (string | undefined)[]) {
 // project heads the list so ⌘⇧O → ↵ starts a thread where you already are.
 const projectItems = computed<SpotlightItem[]>(() => {
   const activeId = wsStore.active?.id;
-  return [...wsStore.topLevel]
-    .sort((a, b) => {
-      if (a.id === activeId) return -1;
-      if (b.id === activeId) return 1;
-      return (b.last_opened ?? 0) - (a.last_opened ?? 0);
-    })
-    .filter((w) => hit(w.name, w.path))
-    .map((w) => ({
-      id: `ws-${w.id}`,
-      title: w.name,
-      desc: w.path,
-      icon: PhFolderOpen as Component,
-      iconUrl: wsStore.icons[w.id] || undefined,
-      color: "#a78bfa",
-      badge: w.id === activeId ? "current" : undefined,
-      action: () => {
-        close();
-        // Navigate to welcome BEFORE flipping the active workspace: App.vue's
-        // watcher on ws.active?.id force-navigates to /ws/:id whenever the
-        // active workspace changes while a workspace/tab route is showing.
-        // Calling wsStore.open() first raced that watcher's router.replace
-        // against this push, and whichever resolved last decided whether you
-        // landed on welcome or back on that workspace's last (old) tab.
-        if (projectOnly.value) void ui.openWelcome().then(() => wsStore.open(w));
-        else wsStore.open(w);
-      },
-    }));
+  const pickFn = onPick.value;
+  const item = (w: Workspace, wt: boolean): SpotlightItem => ({
+    id: `ws-${w.id}`,
+    title: wt ? w.worktree_branch || w.name : w.name,
+    indent: wt,
+    desc: w.path,
+    icon: (wt ? PhGitBranch : PhFolderOpen) as Component,
+    iconUrl: wt ? undefined : wsStore.icons[w.id] || undefined,
+    color: wt ? MUTED : "#a78bfa",
+    badge: w.id === (pickCurrent.value ?? activeId) ? "current" : undefined,
+    action: () => {
+      close();
+      // A caller with its own pick (the welcome composer's project title) only
+      // retargets itself; it must not switch the active workspace.
+      if (pickFn) return pickFn(w);
+      // Navigate to welcome BEFORE flipping the active workspace: App.vue's
+      // watcher on ws.active?.id force-navigates to /ws/:id whenever the
+      // active workspace changes while a workspace/tab route is showing.
+      // Calling wsStore.open() first raced that watcher's router.replace
+      // against this push, and whichever resolved last decided whether you
+      // landed on welcome or back on that workspace's last (old) tab.
+      if (projectOnly.value) void ui.openWelcome().then(() => wsStore.open(w));
+      else wsStore.open(w);
+    },
+  });
+  const repos = [...wsStore.topLevel].sort((a, b) => {
+    if (a.id === activeId) return -1;
+    if (b.id === activeId) return 1;
+    return (b.last_opened ?? 0) - (a.last_opened ?? 0);
+  });
+  // Worktrees only in the project-only picker (⌘⇧O / welcome title), nested
+  // under their repo; a matching worktree keeps its repo row visible.
+  if (!projectOnly.value) return repos.filter((w) => hit(w.name, w.path)).map((w) => item(w, false));
+  return repos.flatMap((r) => {
+    const wts = (wsStore.worktreesByParent[r.id] || []).filter((w) => hit(w.worktree_branch ?? undefined, w.name, r.name));
+    return hit(r.name, r.path) || wts.length ? [item(r, false), ...wts.map((w) => item(w, true))] : [];
+  });
 });
 
 const agentItems = computed<SpotlightItem[]>(() =>
@@ -552,9 +569,11 @@ async function newProject() {
   if (ws) wsStore.open(ws);
 }
 
-function show(opts?: { projectOnly?: boolean }) {
+function show(opts?: SpotlightOpts) {
   isOpen.value = true;
-  projectOnly.value = !!opts?.projectOnly;
+  projectOnly.value = !!opts?.projectOnly || !!opts?.onPick;
+  onPick.value = opts?.onPick ?? null;
+  pickCurrent.value = opts?.current ?? null;
   filter.value = "all";
   query.value = "";
   hits.value = [];

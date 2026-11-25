@@ -87,6 +87,9 @@
             <span class="min-w-0 flex-1 truncate text-[13.5px] text-foreground">{{ repoById(group.repoId)?.name ?? '…' }}</span>
             <span v-if="isCollapsed(group) && group.rows.length" class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{{ group.rows.length }}</span>
             <span v-if="isCollapsed(group) && groupDot(group.rows.map((r) => r.tab.status))" class="size-1.5 shrink-0 rounded-full" :class="GROUP_DOT[groupDot(group.rows.map((r) => r.tab.status))!]" />
+            <span v-if="repoTerms(group.repoId).open" class="shrink-0" :class="repoTerms(group.repoId).running ? 'text-[var(--green)]' : 'text-muted-foreground'" :title="`${repoTerms(group.repoId).open} terminal${repoTerms(group.repoId).open === 1 ? '' : 's'} open${repoTerms(group.repoId).running ? `, ${repoTerms(group.repoId).running} running` : ''}`">
+              <PhTerminal :size="12" :weight="repoTerms(group.repoId).running ? 'fill' : 'regular'" />
+            </span>
             <PhPushPin v-if="isPinned(group.repoId)" :size="11" weight="fill" class="shrink-0 text-muted-foreground" title="Pinned project" />
           </button>
           <span v-if="repoDiff[group.repoId] && (repoDiff[group.repoId]!.added || repoDiff[group.repoId]!.removed)" class="shrink-0 text-[11.5px] tabular-nums group-hover/hdr:hidden" :title="'Uncommitted changes'">
@@ -104,10 +107,12 @@
               v-if="group.repoId >= 0 && i >= group.needs && row.ws.parent_id && (i === group.needs || row.ws.id !== group.rows[i - 1]?.ws.id)"
               class="group/wt mt-1.5 flex min-w-0 items-center gap-1.5 px-2.5 pb-0.5 text-[11px] text-muted-foreground"
               :title="row.ws.path"
+              @contextmenu.prevent.stop="openRowMenu(row.ws, null, $event)"
             >
               <PhGitBranch :size="11" class="shrink-0" />
               <span class="min-w-0 flex-1 truncate">{{ row.ws.worktree_branch || row.ws.name }}</span>
               <button class="hidden shrink-0 rounded p-0.5 hover:text-foreground group-hover/wt:block" title="New thread in this worktree" @click.stop="pickProject(row.ws, false)"><PhPlus :size="12" /></button>
+              <button class="hidden shrink-0 rounded p-0.5 hover:text-foreground group-hover/wt:block" title="Worktree actions" aria-label="Worktree actions" @click.stop="openRowMenu(row.ws, null, $event)"><PhDotsThree :size="12" weight="bold" /></button>
             </div>
             <div
               class="sb-row group relative mt-px flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-[7px]"
@@ -492,8 +497,28 @@
         {{ isArchived(rowMenu.ws.id) ? "Unarchive" : "Archive" }}
       </button>
       <button v-if="isOpened(rowMenu.ws.id)" class="menu-item" @click="withMenu((ws) => store.closeWorkspace(ws.id))">Close project</button>
+      <button class="menu-item" @click="withMenu(copyPath)">Copy path</button>
+      <!-- Every worktree of the repo, also the ones with no thread (the list
+           above shows a worktree only through its threads). -->
+      <template v-if="!rowMenu.ws.parent_id && store.worktreesByParent[rowMenu.ws.id]?.length">
+        <div class="menu-sep" />
+        <div class="px-2.5 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Worktrees</div>
+        <div class="max-h-[220px] overflow-y-auto">
+          <button
+            v-for="wt in store.worktreesByParent[rowMenu.ws.id]"
+            :key="wt.id"
+            class="menu-item group/wtm"
+            :title="wt.path"
+            @click="withMenu(() => (deleteTarget = wt))"
+          >
+            <PhGitBranch :size="13" class="mr-1.5 shrink-0" />
+            <span class="min-w-0 flex-1 truncate">{{ wt.worktree_branch || wt.name }}</span>
+            <PhTrash :size="13" class="ml-2 shrink-0 opacity-50 group-hover/wtm:text-destructive group-hover/wtm:opacity-100" />
+          </button>
+        </div>
+      </template>
       <div class="menu-sep" />
-      <button class="menu-item !text-destructive hover:!bg-destructive/10" @click="withMenu((ws) => (deleteTarget = ws))">Delete…</button>
+      <button class="menu-item !text-destructive hover:!bg-destructive/10" @click="withMenu((ws) => (deleteTarget = ws))">{{ rowMenu.ws.parent_id ? "Delete worktree…" : "Delete…" }}</button>
     </div>
 
     <!-- Generic destructive confirm — window.confirm() is a silent no-op in the
@@ -527,6 +552,9 @@
         </p>
         <label v-if="deleteTarget!.parent_id" class="flex items-center gap-2 text-[11.5px] text-secondary-foreground">
           <input type="checkbox" v-model="deleteForce" /> Discard uncommitted changes (--force)
+        </label>
+        <label v-if="deleteTarget!.parent_id && deleteTarget!.worktree_branch" class="flex items-center gap-2 text-[11.5px] text-secondary-foreground">
+          <input type="checkbox" v-model="deleteBranch" /> Also delete branch <code class="font-mono text-[11px]">{{ deleteTarget!.worktree_branch }}</code>
         </label>
         <p v-if="deleteError" class="whitespace-pre-wrap break-words text-[11px] text-destructive">{{ deleteError }}</p>
         <div class="flex justify-end gap-2">
@@ -1648,6 +1676,20 @@ function onRowClick(row: ActivityRow) {
   // under the cursor. Hold its pre-click rank until another row is focused.
   selectTab(row);
 }
+// Terminal tabs (not chats) open in a repo or any of its worktrees; running =
+// something is executing in one.
+function repoTerms(repoId: number) {
+  let open = 0, running = 0;
+  for (const id of [repoId, ...(store.worktreesByParent[repoId] || []).map((w) => w.id)]) {
+    for (const t of termTabs.tabsByWs[id] ?? []) {
+      if (t.isChat) continue;
+      open++;
+      if (t.busy || t.status === "running") running++;
+    }
+  }
+  return { open, running };
+}
+function copyPath(ws: Workspace) { void navigator.clipboard.writeText(ws.path).catch(() => {}); }
 /** Run an action against the menu's row, then close the menu. */
 function withMenu(fn: (ws: Workspace, tab: TabSummary | null) => void) {
   const entry = rowMenu.value;
@@ -1658,10 +1700,11 @@ function withMenu(fn: (ws: Workspace, tab: TabSummary | null) => void) {
 // ── delete ───────────────────────────────────────────────────────────────────
 const deleteTarget = ref<Workspace | null>(null);
 const deleteForce = ref(false);
+const deleteBranch = ref(false);
 const deleteBusy = ref(false);
 const deleteError = ref("");
 
-watch(deleteTarget, () => { deleteForce.value = false; deleteError.value = ""; });
+watch(deleteTarget, () => { deleteForce.value = false; deleteBranch.value = false; deleteError.value = ""; });
 
 async function confirmDelete() {
   const ws = deleteTarget.value;
@@ -1670,8 +1713,18 @@ async function confirmDelete() {
   deleteError.value = "";
   try {
     // store.remove cascades into the repo's worktrees; removeWorktree handles one.
+    const repoPath = ws.parent_id ? store.workspaces.find((w) => w.id === ws.parent_id)?.path : undefined;
     if (ws.parent_id) await store.removeWorktree(ws.id, deleteForce.value);
     else await store.remove(ws.id);
+    // After the tree is gone (git won't delete a checked-out branch). -d keeps
+    // unmerged work unless "discard" was ticked too.
+    if (deleteBranch.value && repoPath && ws.worktree_branch) {
+      const out = await invoke<{ stdout: string; stderr: string; code: number }>("run_git", {
+        cwd: repoPath,
+        args: ["branch", deleteForce.value ? "-D" : "-d", ws.worktree_branch],
+      }).catch((e) => ({ stdout: "", stderr: String(e), code: 1 }));
+      if (out.code !== 0) notif.push({ type: "error", title: `Branch ${ws.worktree_branch} kept`, body: (out.stderr || out.stdout).trim(), source: "system" });
+    }
     forgetArchived(ws.id);
     unpin(ws.id);
     termTabs.clear(ws.id);

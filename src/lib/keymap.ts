@@ -36,6 +36,7 @@ export const KEY_COMMANDS: KeyCommand[] = [
   { id: "newProject", label: "New project (browse / create folder)", group: "Projects", def: "⌘⇧N", scope: "app" },
   { id: "openInEditor", label: "Open project in last-used editor", group: "Projects", def: "⌘O", scope: "app" },
   { id: "pickProject", label: "Pick project → new thread", group: "Projects", def: "⌘⇧O", scope: "app" },
+  { id: "pickModel", label: "Pick model / effort (composer)", group: "Projects", def: "⌘⇧M", scope: "app" },
   { id: "switchProvider", label: "Switch agent provider (Welcome)", group: "Projects", def: "⌘⇧A", scope: "app" },
 
   // ── Tabs & panes ──

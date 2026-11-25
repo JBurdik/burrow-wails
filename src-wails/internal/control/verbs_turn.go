@@ -192,8 +192,8 @@ func ParseTurnNeeds(p Params) (TurnNeeds, error) {
 	var asks []struct {
 		Question  string       `json:"question"`
 		Options   []turnOption `json:"options"`
-		Suggested *int         `json:"suggested"`
-		Multi     bool         `json:"multi"`
+		Suggested turnSuggested `json:"suggested"`
+		Multi     bool          `json:"multi"`
 		Run       string       `json:"run"`
 	}
 	if err := p.JSON("asks", &asks); err != nil {
@@ -225,9 +225,7 @@ func ParseTurnNeeds(p Params) (TurnNeeds, error) {
 		if len(ask.Options) == 1 {
 			ask.Options, ask.Details = nil, nil
 		}
-		if a.Suggested != nil && *a.Suggested >= 0 && *a.Suggested < len(ask.Options) {
-			ask.Suggested = *a.Suggested
-		}
+		ask.Suggested = a.Suggested.index(ask.Options)
 		if a.Run != "" {
 			if problem := RunCommandProblem(a.Run); problem != "" {
 				return n, fmt.Errorf("%s", problem)
@@ -310,6 +308,35 @@ func (o *turnOption) UnmarshalJSON(b []byte) error {
 	}
 	type plain turnOption
 	return json.Unmarshal(b, (*plain)(o))
+}
+
+// turnSuggested is end_turn's suggested answer as sent: an index, or — models
+// slip — the index as a string or the option's label. Anything else is no
+// suggestion rather than a refused card.
+type turnSuggested struct{ raw string }
+
+func (t *turnSuggested) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		t.raw = s
+	} else {
+		t.raw = string(b)
+	}
+	return nil
+}
+
+func (t turnSuggested) index(options []string) int {
+	v := strings.TrimSpace(t.raw)
+	var i int
+	if _, err := fmt.Sscan(v, &i); err == nil && fmt.Sprint(i) == v && i >= 0 && i < len(options) {
+		return i
+	}
+	for i, o := range options {
+		if v != "" && strings.EqualFold(o, v) {
+			return i
+		}
+	}
+	return -1
 }
 
 // Pins stores a thread's pins (the Highlights surface). nil = pin refuses.

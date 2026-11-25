@@ -14,21 +14,60 @@
         :style="{ left: pos.left + 'px', bottom: pos.bottom + 'px' }"
         @click.stop
       >
-        <div class="mp-tabs">
-          <button
-            class="mp-tab"
-            :class="{ active: tab === 'fav' }"
-            title="Favorites"
-            @click="setTab('fav')"
-          ><PhStar :size="15" weight="fill" /></button>
-          <button
-            v-for="a in providers"
-            :key="a.id"
-            class="mp-tab"
-            :class="{ active: tab === a.id }"
-            :title="a.name"
-            @click="setTab(a.id)"
-          ><component :is="agentIconComp(a.icon)" :size="15" /></button>
+        <!-- Tuna-style plate: what the cursor is on, and its effort (←→). -->
+        <div class="mp-plate">
+          <div class="mp-card mp-card-sel">
+            <template v-if="cur">
+              <component :is="agentIconComp(agentById(cur.agentId).icon)" :size="30" class="mp-card-big" />
+              <span class="mp-card-title">{{ cur.label }}</span>
+              <span class="mp-card-sub">{{ agentById(cur.agentId).name }}</span>
+            </template>
+            <span v-else class="mp-card-sub">No model</span>
+          </div>
+          <div class="mp-card" :class="{ dim: !effortHere }">
+            <template v-if="effortHere && effortSetting">
+              <span class="mp-card-big mp-effort-label">{{ effortLabel }}</span>
+              <span class="mp-dots">
+                <i v-for="it in effortSetting.items" :key="it.id" :class="{ on: it.id === effortSetting.active }" />
+              </span>
+              <span class="mp-card-sub"><kbd>←</kbd> effort <kbd>→</kbd></span>
+            </template>
+            <template v-else>
+              <PhArrowBendDownLeft :size="28" class="mp-card-big" />
+              <span class="mp-card-title">Use in this chat</span>
+              <span class="mp-card-sub">{{ effortSetting ? "effort: provider default" : "↵" }}</span>
+            </template>
+          </div>
+        </div>
+
+        <div class="mp-head">
+          <PhMagnifyingGlass :size="13" class="mp-search-icon" />
+          <input
+            ref="searchEl"
+            v-model="query"
+            class="mp-search"
+            placeholder="Search models"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <div v-if="!query" class="mp-tabs">
+            <button
+              class="mp-tab"
+              :class="{ active: tab === 'fav' }"
+              title="Favorites"
+              tabindex="-1"
+              @click="setTab('fav')"
+            ><PhStar :size="14" weight="fill" /></button>
+            <button
+              v-for="a in providers"
+              :key="a.id"
+              class="mp-tab"
+              :class="{ active: tab === a.id }"
+              :title="a.name"
+              tabindex="-1"
+              @click="setTab(a.id)"
+            ><component :is="agentIconComp(a.icon)" :size="14" /></button>
+          </div>
         </div>
 
         <div ref="listEl" class="mp-list hide-scrollbar">
@@ -40,7 +79,7 @@
             @mousemove="cursor = i"
             @click="pick(row)"
           >
-            <component v-if="tab === 'fav'" :is="agentIconComp(agentById(row.agentId).icon)" :size="12" class="mp-row-icon" />
+            <component v-if="tab === 'fav' || query" :is="agentIconComp(agentById(row.agentId).icon)" :size="12" class="mp-row-icon" />
             <span class="mp-row-label">{{ row.label }}</span>
             <PhCheck v-if="row.agentId === agentId && row.id === modelId" :size="12" weight="bold" class="mp-row-check" />
             <span
@@ -50,12 +89,12 @@
               @click.stop="toggleFavorite(row.agentId, row.id)"
             ><PhStar :size="13" :weight="isFavorite(row.agentId, row.id) ? 'fill' : 'regular'" /></span>
           </button>
-          <div v-if="!rows.length" class="mp-empty">{{ tab === 'fav' ? 'Star a model to pin it here' : 'No models' }}</div>
+          <div v-if="!rows.length" class="mp-empty">{{ query ? `Nothing matches “${query}”` : tab === 'fav' ? 'Star a model to pin it here' : 'No models' }}</div>
         </div>
 
         <!-- Only what the active transport supports — the parent decides. -->
         <!-- The settings belong to the selected agent — hidden while browsing another's tab. -->
-        <div v-if="settings?.length && (tab === 'fav' || tab === agentId)" class="mp-settings">
+        <div v-if="settings?.length && (tab === 'fav' || tab === agentId || query)" class="mp-settings">
           <template v-for="s in settings" :key="s.key">
             <button
               v-if="s.toggle"
@@ -76,7 +115,7 @@
         <div class="mp-hint">
           <span><kbd>↑↓</kbd> model</span>
           <span v-if="effortSetting"><kbd>←→</kbd> effort</span>
-          <span v-if="providers.length"><kbd>⇥</kbd> agent</span>
+          <span v-if="providers.length && !query"><kbd>⇥</kbd> agent</span>
           <span><kbd>↵</kbd> this chat</span>
           <span><kbd>⌥↵</kbd> default</span>
         </div>
@@ -85,9 +124,18 @@
   </div>
 </template>
 
+<script lang="ts">
+const pickers = new Set<{ open: () => boolean; owns: () => boolean }>();
+/** Open the model picker of the focused composer, else the first visible one. */
+export function openModelPicker(): boolean {
+  const all = [...pickers];
+  return all.some((p) => p.owns() && p.open()) || all.some((p) => p.open());
+}
+</script>
+
 <script setup lang="ts">
-import { ref, computed, nextTick, onBeforeUnmount, watch } from "vue";
-import { PhCaretDown, PhCheck, PhStar } from "@phosphor-icons/vue";
+import { ref, computed, nextTick, onBeforeUnmount, onMounted, watch } from "vue";
+import { PhArrowBendDownLeft, PhCaretDown, PhCheck, PhMagnifyingGlass, PhStar } from "@phosphor-icons/vue";
 import { useProvidersStore } from "@/stores/providers";
 import { useUIStore } from "@/stores/ui";
 import { agentIconComp } from "@/lib/agentIcons";
@@ -148,6 +196,8 @@ const cursor = ref(0);
 const btnEl = ref<HTMLElement>();
 const panelEl = ref<HTMLElement>();
 const listEl = ref<HTMLElement>();
+const searchEl = ref<HTMLInputElement>();
+let returnFocus: HTMLElement | null = null;
 const pos = ref({ left: 0, bottom: 0 });
 
 interface Row { agentId: string; id: string; label: string }
@@ -167,7 +217,31 @@ const favRows = computed<Row[]>(() =>
 function rowsFor(t: string): Row[] {
   return t === "fav" ? favRows.value : listFor(t).map((m) => ({ agentId: t, id: m.id, label: m.label }));
 }
-const rows = computed(() => rowsFor(tab.value));
+// Typing searches every provider's models at once (subsequence match on
+// label / id / provider name), so the tabs only matter with an empty query.
+const query = ref("");
+const subseq = (q: string, s: string) => {
+  let i = 0;
+  for (const ch of s) if (ch === q[i]) i++;
+  return i === q.length;
+};
+const rows = computed(() => {
+  const q = query.value.trim().toLowerCase().replace(/\s+/g, "");
+  if (!q) return rowsFor(tab.value);
+  return providers.value
+    .flatMap((a) => rowsFor(a.id).map((r) => ({ r, hay: `${r.label} ${r.id} ${a.name}`.toLowerCase() })))
+    .filter(({ hay }) => subseq(q, hay.replace(/\s+/g, "")))
+    // ponytail: substring hits first, then subsequence; a real scorer when this list gets long.
+    .sort((x, y) => Number(!x.hay.replace(/\s+/g, "").includes(q)) - Number(!y.hay.replace(/\s+/g, "").includes(q)))
+    .map(({ r }) => r);
+});
+watch(query, () => { cursor.value = 0; });
+const cur = computed(() => rows.value[cursor.value]);
+const effortHere = computed(() => !!effortSetting.value && (!cur.value || cur.value.agentId === props.agentId));
+const effortLabel = computed(() => {
+  const s = effortSetting.value;
+  return s?.items.find((it) => it.id === s.active)?.label ?? "Default";
+});
 // The tab the picker opens on.
 const homeTab = () => (favRows.value.length ? "fav" : props.agentId);
 
@@ -181,7 +255,7 @@ function toggle() {
   open.value ? close() : show();
 }
 
-const PANEL_W = 340;
+const PANEL_W = 380;
 function show() {
   const r = btnEl.value?.getBoundingClientRect();
   if (r) {
@@ -190,7 +264,9 @@ function show() {
       bottom: Math.max(8, window.innerHeight - r.top + 6),
     };
   }
+  query.value = "";
   setTab(homeTab());
+  returnFocus = document.activeElement as HTMLElement | null;
   // Fill in catalogs we don't know statically (Codex answers model/list).
   for (const a of providers.value) void ensureModels(a.id, a.kind, props.cwd ?? "");
   open.value = true;
@@ -199,6 +275,12 @@ function show() {
 }
 
 function close() {
+  if (open.value) {
+    // Back to the composer the picker was opened from.
+    const el = returnFocus;
+    returnFocus = null;
+    if (el?.isConnected) nextTick(() => el.focus());
+  }
   open.value = false;
   window.removeEventListener("mousedown", onOutside, true);
   window.removeEventListener("keydown", onKey, true);
@@ -239,9 +321,9 @@ function onKey(e: KeyboardEvent) {
       case "Escape": close(); return true;
       case "ArrowDown": moveCursor(1); return true;
       case "ArrowUp": moveCursor(-1); return true;
-      case "ArrowLeft": stepEffort(-1); return true;
-      case "ArrowRight": stepEffort(1); return true;
-      case "Tab": cycleTab(e.shiftKey ? -1 : 1); return true;
+      case "ArrowLeft": if (!effortHere.value) return false; stepEffort(-1); return true;
+      case "ArrowRight": if (!effortHere.value) return false; stepEffort(1); return true;
+      case "Tab": if (!query.value) cycleTab(e.shiftKey ? -1 : 1); return true;
       case "Enter": {
         const row = rows.value[cursor.value];
         if (row) (e.altKey ? pickDefault(row) : pick(row));
@@ -271,7 +353,24 @@ function pickDefault(row: Row) {
 
 
 watch(() => props.lockAgent, () => close());
-onBeforeUnmount(close);
+// Focus the search once the teleported panel is in the DOM; a frame later too,
+// since the click / shortcut that opened it can hand focus back to the composer.
+watch(searchEl, (el) => {
+  if (!el) return;
+  el.focus();
+  requestAnimationFrame(() => { if (open.value) el.focus(); });
+});
+
+// ⌘⇧M (keymap "pickModel") opens the picker of the composer you're in, else
+// the first one on screen.
+function tryOpen(): boolean {
+  if (!btnEl.value?.offsetParent) return false;
+  if (!open.value) show();
+  return true;
+}
+const entry = { open: tryOpen, owns: () => !!btnEl.value?.closest(".composer-box")?.contains(document.activeElement) };
+onMounted(() => pickers.add(entry));
+onBeforeUnmount(() => { pickers.delete(entry); close(); });
 </script>
 
 <style scoped>
@@ -282,7 +381,7 @@ onBeforeUnmount(close);
   z-index: 4000;
   display: flex;
   flex-direction: column;
-  width: 340px;
+  width: 380px;
   background: var(--bg-dropdown);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -291,28 +390,78 @@ onBeforeUnmount(close);
   font-family: var(--font-ui);
 }
 
-.mp-tabs {
+.mp-plate { display: flex; gap: 8px; padding: 8px 8px 0; }
+.mp-card {
   display: flex;
-  align-items: stretch;
-  gap: 2px;
-  padding: 4px 8px 0;
+  flex: 1;
+  min-width: 0;
+  height: 104px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  color: var(--text-secondary);
+}
+.mp-card.dim { opacity: 0.7; }
+.mp-card-sel {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.mp-card-big { display: flex; height: 34px; align-items: center; color: var(--text-secondary); }
+.mp-card-sel .mp-card-big { color: var(--accent); }
+.mp-effort-label { font-size: 17px; font-weight: 650; color: var(--text-primary); text-transform: capitalize; }
+.mp-card-title,
+.mp-card-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-card-title { font-size: 13px; font-weight: 650; color: var(--text-primary); }
+.mp-card-sub { font-size: 10.5px; color: var(--text-muted); }
+.mp-card-sub kbd { font-family: inherit; color: var(--text-secondary); }
+.mp-dots { display: flex; gap: 4px; height: 12px; align-items: center; }
+.mp-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
+.mp-dots i.on { background: var(--accent); }
+
+.mp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  margin-top: 8px;
+  padding: 0 6px 0 12px;
+  border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
+.mp-search-icon { flex-shrink: 0; color: var(--text-muted); }
+.mp-search {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  caret-color: var(--accent);
+}
+.mp-search::placeholder { color: var(--text-muted); }
+.mp-tabs { display: flex; align-items: center; gap: 1px; }
 .mp-tab {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 26px;
+  height: 26px;
   border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  border-radius: 7px;
   background: none;
   color: var(--text-muted);
   cursor: pointer;
 }
 .mp-tab:hover { color: var(--text-primary); }
-.mp-tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+.mp-tab.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
 .mp-list { max-height: 264px; overflow-y: auto; padding: 5px; }
 

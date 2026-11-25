@@ -17,6 +17,11 @@ import { compact, isWeb } from "@/lib/viewport";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { router, tabsOrWelcome, workspaceRoute } from "@/router";
 import { useTerminalTabsStore } from "@/stores/terminalTabs";
+import type { Workspace } from "@/stores/workspace";
+
+/** Spotlight options. `onPick` = projects (+ worktrees) only, and the pick is
+ *  handed back instead of opening the workspace; `current` marks that row. */
+export interface SpotlightOpts { projectOnly?: boolean; onPick?: (w: Workspace) => void; current?: number }
 
 function hexToRgba(hex: string, alpha: number): string {
   const h = hex.replace("#", "");
@@ -923,15 +928,15 @@ export const useUIStore = defineStore("ui", () => {
 
   // Spotlight lives in App.vue's tree, so callers elsewhere (Sidebar's "New
   // chat") reach it through this registered handle instead of prop-drilling a ref.
-  const spotlightApi = ref<{ show: (opts?: { projectOnly?: boolean }) => void } | null>(null);
-  function registerSpotlightApi(api: { show: (opts?: { projectOnly?: boolean }) => void }) {
+  const spotlightApi = ref<{ show: (opts?: SpotlightOpts) => void } | null>(null);
+  function registerSpotlightApi(api: { show: (opts?: SpotlightOpts) => void }) {
     spotlightApi.value = api;
   }
   function pickProjectThenWelcome() {
     spotlightApi.value?.show({ projectOnly: true });
   }
-  function openSpotlight() {
-    spotlightApi.value?.show();
+  function openSpotlight(opts?: SpotlightOpts) {
+    spotlightApi.value?.show(opts);
   }
 
   return {

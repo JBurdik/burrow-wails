@@ -4,39 +4,12 @@
     <template v-if="target">
       <h1 class="welcome-title">
         What should we build in
-        <DropdownMenuRoot>
-          <DropdownMenuTrigger as-child>
-            <button class="welcome-ws" type="button">
-              <img v-if="store.icons[target.parent_id ?? target.id]" class="welcome-ws-icon" :src="store.icons[target.parent_id ?? target.id]" alt="" />
-              <PhFolder v-else :size="15" weight="fill" />
-              {{ target.worktree_branch || target.name }}
-              <PhCaretDown :size="11" weight="bold" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="center" class="max-h-[300px] min-w-[200px] overflow-y-auto hide-scrollbar">
-            <template v-for="repo in store.topLevel" :key="repo.id">
-            <DropdownMenuItem
-              class="text-[11.5px]"
-              :class="{ 'text-foreground bg-accent/10': repo.id === target.id }"
-              @select="pick(repo)"
-            >
-              <img v-if="store.icons[repo.id]" class="mr-1.5 h-3.5 w-3.5 shrink-0 rounded-sm object-cover" :src="store.icons[repo.id]" alt="" />
-              <PhFolder v-else :size="12" weight="fill" class="mr-1.5 shrink-0 text-accent" />
-              {{ repo.name }}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              v-for="wt in store.worktreesByParent[repo.id] || []"
-              :key="wt.id"
-              class="pl-6 text-[11.5px]"
-              :class="{ 'text-foreground bg-accent/10': wt.id === target.id }"
-              @select="pick(wt)"
-            >
-              <PhGitBranch :size="12" class="mr-1.5 shrink-0 text-muted-foreground" />
-              {{ wt.worktree_branch || wt.name }}
-            </DropdownMenuItem>
-            </template>
-          </DropdownMenuContent>
-        </DropdownMenuRoot>?
+        <button class="welcome-ws" type="button" title="Pick project (⌘⇧O)" @click="ui.openSpotlight({ onPick: pick, current: target.id })">
+          <img v-if="store.icons[target.parent_id ?? target.id]" class="welcome-ws-icon" :src="store.icons[target.parent_id ?? target.id]" alt="" />
+          <PhFolder v-else :size="15" weight="fill" />
+          {{ target.worktree_branch || target.name }}
+          <PhCaretDown :size="11" weight="bold" />
+        </button>?
       </h1>
       <ComposerBox class="welcome-compose">
         <!-- Floats above the box (styles/composer.css) — .welcome-compose is the
@@ -153,6 +126,9 @@
         @select-mode="selectWorktreeMode"
         :worktrees="existingWorktrees"
         @pick-worktree="pickExistingWorktree"
+        :source-branches="worktreeMode === 'new' ? sourceBranches : undefined"
+        :from-branch="worktreeFromBranch"
+        @pick-source="(b) => { worktreeFromBranch = b; worktreeError = ''; }"
       />
     </template>
     <template v-else>
@@ -165,7 +141,7 @@
 
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch, nextTick, onMounted } from "vue";
-import { PhFolder, PhGitBranch, PhFolderOpen, PhCaretDown, PhArrowUp, PhShieldCheck, PhTerminal, PhChatCenteredText, PhSparkle, PhPencilSimple, PhListChecks, PhFastForward, PhShieldWarning, PhCheck } from "@phosphor-icons/vue";
+import { PhFolder, PhFolderOpen, PhCaretDown, PhArrowUp, PhShieldCheck, PhTerminal, PhChatCenteredText, PhSparkle, PhPencilSimple, PhListChecks, PhFastForward, PhShieldWarning, PhCheck } from "@phosphor-icons/vue";
 import { inboxZero } from "@/lib/archiveFlow";
 import { useWorkspaceStore, type Workspace } from "@/stores/workspace";
 import { useTerminalTabsStore } from "@/stores/terminalTabs";
@@ -175,7 +151,6 @@ import { useProvidersStore, binaryFor } from "@/stores/providers";
 import { configReady, getConfig, setConfig } from "@/lib/config";
 import { getLastAcpSetting, setLastAcpSetting } from "@/lib/acpSettings";
 import { invoke } from "@tauri-apps/api/core";
-import { DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { visibleModelsFor, effortsFor, defaultEffortFor, ensureModels, agentAcpCaps } from "@/lib/chatModels";
 import { acpOption } from "@/lib/chatTypes";
 import ModelPicker, { type PickerSetting } from "@/components/ModelPicker.vue";
@@ -230,7 +205,7 @@ const override = ref<Workspace | null>(null);
 const target = computed<Workspace | null>(
   () => override.value ?? store.active ?? [...store.topLevel].sort((a, b) => (b.last_opened ?? 0) - (a.last_opened ?? 0))[0] ?? null,
 );
-function pick(repo: Workspace) { override.value = repo; }
+function pick(repo: Workspace) { override.value = repo; nextTick(() => inputEl.value?.focus()); }
 // Someone else switching the active project (⌘⇧O's picker, the Sidebar) wins
 // over a stale local pick — otherwise the composer kept showing whatever was
 // last chosen here.
@@ -433,9 +408,43 @@ async function namedWorktreeBranch(workspace: Workspace, message: string): Promi
   }
 }
 
+// New worktree on an EXISTING branch (null = fresh branch from currentBranch).
+// Branches already checked out somewhere are left out — git refuses those.
+const worktreeFromBranch = shallowRef<string | null>(null);
+const allBranches = shallowRef<string[]>([]);
+const remoteOnly = new Set<string>();
+const sourceBranches = computed(() => {
+  const busy = new Set([currentBranch.value, repoRoot.value?.worktree_branch, ...existingWorktrees.value.map((w) => w.branch)]);
+  return allBranches.value.filter((b) => !busy.has(b));
+});
+async function refreshAllBranches() {
+  const repo = repoRoot.value;
+  allBranches.value = [];
+  if (!repo) return;
+  try {
+    const out = await invoke<{ stdout: string; code: number }>("run_git", {
+      cwd: repo.path,
+      args: ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin"],
+    });
+    if (out.code !== 0) return;
+    const refs = out.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+    const local = new Set(refs.filter((r) => !r.startsWith("origin/") && r !== "origin"));
+    // A remote-only branch is offered by its local name; submit branches it off
+    // origin/<name>.
+    const remote = refs.filter((r) => r.startsWith("origin/") && r !== "origin/HEAD").map((r) => r.slice(7)).filter((b) => !local.has(b));
+    remoteOnly.clear();
+    for (const b of remote) remoteOnly.add(b);
+    allBranches.value = [...new Set([...local, ...remote])];
+  } catch {
+    // not a repo: only the fresh-branch option
+  }
+}
+
 function selectWorktreeMode(mode: WorktreeMode) {
   worktreeMode.value = mode;
   worktreeError.value = "";
+  if (mode === "new") void refreshAllBranches();
+  else worktreeFromBranch.value = null;
   if (mode === "new" && !worktreeBranch.value) worktreeBranch.value = generatedWorktreeBranch();
 }
 
@@ -494,6 +503,7 @@ async function refreshUnregisteredWorktrees() {
   }
 }
 watch(() => [repoRoot.value?.id, store.workspaces.length], () => void refreshUnregisteredWorktrees(), { immediate: true });
+watch(() => repoRoot.value?.id, () => { worktreeFromBranch.value = null; allBranches.value = []; });
 
 async function pickExistingWorktree(wt: ExistingWorktree) {
   worktreeError.value = "";
@@ -673,7 +683,8 @@ async function submit() {
     return void openPrInWorktree(t, prRef.number, prRef.url);
   }
   if (worktreeMode.value === "new") {
-    const branch = worktreeBranch.value.trim();
+    const existing = worktreeFromBranch.value;
+    const branch = existing ?? worktreeBranch.value.trim();
     if (!branch) return;
     worktreeBusy.value = true;
     worktreeError.value = "";
@@ -682,7 +693,10 @@ async function submit() {
       // immediately (nothing here needs the LLM to have already answered),
       // then rename it to a task-derived name in the background once it's
       // ready — renaming never blocks getting the agent started.
-      t = await store.createWorktree(t.id, branch, currentBranch.value || null, worktreePath(t, branch));
+      // A local branch: CreateWorktree's `-b` fails on it and its fallback checks
+      // it out as is. A remote-only one: `-b name origin/name` makes it locally.
+      const base = existing ? (remoteOnly.has(existing) ? `origin/${existing}` : null) : currentBranch.value || null;
+      t = await store.createWorktree(t.id, branch, base, worktreePath(t, branch));
     } catch (err) {
       worktreeError.value = err instanceof Error ? err.message : String(err);
       return;
@@ -690,7 +704,8 @@ async function submit() {
       worktreeBusy.value = false;
     }
     const worktreeId = t.id;
-    void namedWorktreeBranch(t, prompt).then((named) => {
+    // Never rename a branch the user picked.
+    if (!existing) void namedWorktreeBranch(t, prompt).then((named) => {
       if (named && named !== branch) return store.renameWorktreeBranch(worktreeId, branch, named);
     }).catch(() => {});
   }
@@ -719,6 +734,7 @@ async function submit() {
   pendingImages.value = [];
   worktreeMode.value = "current";
   worktreeBranch.value = "";
+  worktreeFromBranch.value = null;
   // Leaving the composer for the tabs is the navigation that ends this screen —
   // it also covers the dashboard case the old explicit setMode("terminal") did.
   // Not for a chat: its tab exists only after create_chat's round trip, and

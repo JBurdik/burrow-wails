@@ -22,6 +22,10 @@ const props = defineProps<{
   error?: string;
   /** Existing worktrees of the repo to start in instead (picker under the composer). */
   worktrees?: ExistingWorktree[];
+  /** New-worktree mode: existing branches it can check out instead of a fresh one. */
+  sourceBranches?: string[];
+  /** The existing branch picked from `sourceBranches`; null = fresh branch from `baseBranch`. */
+  fromBranch?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -29,6 +33,7 @@ const emit = defineEmits<{
   switchBranch: [name: string];
   createBranch: [name: string];
   pickWorktree: [worktree: ExistingWorktree];
+  pickSource: [branch: string | null];
 }>();
 
 // Branch switcher, moved here from the title bar so the branch lives in one
@@ -64,6 +69,31 @@ function createBranch(name: string) {
 function onEnter() {
   if (filtered.value.length === 1) { switchBranch(filtered.value[0]); return; }
   if (showCreate.value) createBranch(filter.value.trim());
+}
+
+// New-worktree source: a fresh branch from the base, or an existing branch
+// checked out into the new tree. Same Popover + filter as the switcher.
+const sourceOpen = ref(false);
+const sourceFilter = ref("");
+const sourceFiltered = computed(() => {
+  const q = sourceFilter.value.trim().toLowerCase();
+  const all = props.sourceBranches ?? [];
+  return q ? all.filter((b) => b.toLowerCase().includes(q)) : all;
+});
+const sourceCursor = ref(-1); // -1 = the "new branch" row
+watch(sourceOpen, (open) => { if (open) { sourceFilter.value = ""; sourceCursor.value = -1; } });
+watch(sourceFilter, (q) => { sourceCursor.value = q.trim() && sourceFiltered.value.length ? 0 : -1; });
+function pickSource(b: string | null) {
+  sourceOpen.value = false;
+  emit("pickSource", b);
+}
+function onSourceKey(e: KeyboardEvent) {
+  const n = sourceFiltered.value.length;
+  if (e.key === "ArrowDown") sourceCursor.value = Math.min(n - 1, sourceCursor.value + 1);
+  else if (e.key === "ArrowUp") sourceCursor.value = Math.max(-1, sourceCursor.value - 1);
+  else if (e.key === "Enter") pickSource(sourceCursor.value < 0 ? null : sourceFiltered.value[sourceCursor.value] ?? null);
+  else return;
+  e.preventDefault();
 }
 
 function selectMode(mode: TargetMode) {
@@ -181,8 +211,52 @@ function selectMode(mode: TargetMode) {
       <span v-else class="font-mono text-secondary-foreground">{{ props.currentBranch || "HEAD" }}</span>
     </template>
     <template v-else>
-      <span class="text-secondary-foreground">{{ props.detail || "A new isolated checkout" }}</span>
-      <span v-if="props.baseBranch" class="ml-auto whitespace-nowrap">From {{ props.baseBranch }}</span>
+      <span class="text-secondary-foreground">{{ props.detail || (props.fromBranch ? "Checks out an existing branch" : "A new isolated checkout") }}</span>
+      <PopoverRoot v-if="props.sourceBranches" v-model:open="sourceOpen">
+        <PopoverTrigger as-child>
+          <button
+            class="ml-auto inline-flex items-center gap-1 whitespace-nowrap rounded-[5px] border-0 bg-transparent px-1 py-0.5 text-inherit hover:bg-hover hover:text-foreground disabled:cursor-default"
+            type="button"
+            :disabled="props.disabled"
+            title="New branch, or check out an existing one"
+          >
+            <template v-if="props.fromBranch"><PhGitBranch :size="10" /><span class="font-mono text-secondary-foreground">{{ props.fromBranch }}</span></template>
+            <template v-else>From {{ props.baseBranch || "HEAD" }}</template>
+            <PhCaretDown :size="9" weight="bold" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" side="top" class="w-[240px]">
+          <input
+            v-model="sourceFilter"
+            class="box-border w-full border-0 border-b border-border bg-transparent px-[9px] py-[7px] font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground"
+            placeholder="Existing branch…"
+            @keydown="onSourceKey"
+          />
+          <div class="max-h-[200px] overflow-y-auto">
+            <div
+              class="flex cursor-pointer items-center gap-1.5 px-[9px] py-[5px] text-[11px] text-secondary-foreground hover:bg-hover hover:text-foreground"
+              :class="[sourceCursor === -1 && 'bg-hover text-foreground', !props.fromBranch && 'text-accent']"
+              @click="pickSource(null)"
+            >
+              <PhPlus :size="10" />
+              <span>New branch from {{ props.baseBranch || "HEAD" }}</span>
+            </div>
+            <div
+              v-for="(b, i) in sourceFiltered"
+              :key="b"
+              class="flex cursor-pointer items-center gap-1.5 px-[9px] py-[5px] font-mono text-[11px] text-secondary-foreground hover:bg-hover hover:text-foreground"
+              :class="[sourceCursor === i && 'bg-hover text-foreground', b === props.fromBranch && 'text-accent']"
+              @mousemove="sourceCursor = i"
+              @click="pickSource(b)"
+            >
+              <PhGitBranch :size="10" />
+              <span class="truncate">{{ b }}</span>
+            </div>
+            <div v-if="!sourceFiltered.length" class="px-2.5 py-2.5 text-center text-[10px] text-muted-foreground">No other branches</div>
+          </div>
+        </PopoverContent>
+      </PopoverRoot>
+      <span v-else-if="props.baseBranch" class="ml-auto whitespace-nowrap">From {{ props.baseBranch }}</span>
     </template>
     <p v-if="props.error" class="m-0 basis-full text-[10px] text-destructive" role="alert">{{ props.error }}</p>
   </div>

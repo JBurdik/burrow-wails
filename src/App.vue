@@ -193,6 +193,7 @@ import RightPanel from "@/components/RightPanel.vue";
 import Dashboard from "@/components/Dashboard.vue";
 import Settings from "@/components/Settings.vue";
 import Spotlight from "@/components/Spotlight.vue";
+import { openModelPicker } from "@/components/ModelPicker.vue";
 import FileDropOverlay from "@/components/FileDropOverlay.vue";
 import UpdateBanner from "@/components/UpdateBanner.vue";
 import QuitHoldOverlay from "@/components/QuitHoldOverlay.vue";
@@ -964,6 +965,7 @@ const KEY_ACTIONS: Record<string, () => void> = {
   newProject: () => openNewWorkspace(),
   pickProject: () => ui.pickProjectThenWelcome(),
   switchProvider: () => welcomeEl.value?.cycleProvider?.(),
+  pickModel: () => { openModelPicker(); },
   unread: jumpToUnread,
   reopenClosed: reopenClosedView,
   openInEditor: openProjectInLast,
