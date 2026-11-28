@@ -215,6 +215,7 @@ func showTrayPanel(underIcon bool) {
 		if trayWin.IsVisible() {
 			trayWin.Focus()
 		}
+		ensureNoDockIcon()
 	})
 }
 

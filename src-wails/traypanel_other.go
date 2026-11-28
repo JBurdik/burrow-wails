@@ -9,4 +9,5 @@ func setTrayPanelMovable(*application.WebviewWindow, bool) {}
 func prepareTrayToast(*application.WebviewWindow)          {}
 func registerTrayHotkey(*App)                              {}
 func setTrayHotkey(string) error                           { return nil }
+func ensureNoDockIcon()                                    {}
 func fixAXSize(*application.WebviewWindow)                 {}

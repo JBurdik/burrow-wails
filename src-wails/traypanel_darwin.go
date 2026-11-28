@@ -18,6 +18,15 @@ static void trayPanelPrepare(void *w) {
 	[win setMovable:NO];
 }
 
+// The core has no Dock icon (Accessory), yet it was seen as a Foreground
+// app with one: Wails sets the policy only once, at launch.
+static void coreAccessory(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if ([NSApp activationPolicy] != NSApplicationActivationPolicyAccessory)
+			[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+	});
+}
+
 static void trayPanelSetMovable(void *w, bool movable) {
 	[(__bridge NSWindow *)w setMovable:movable];
 }
@@ -53,6 +62,13 @@ static void trayToastPrepare(void *w) {
 import "C"
 
 import "github.com/wailsapp/wails/v3/pkg/application"
+
+// ensureNoDockIcon re-asserts the core's Accessory policy (no Dock icon).
+func ensureNoDockIcon() {
+	if mainWin == nil {
+		C.coreAccessory()
+	}
+}
 
 // prepareTrayPanel: stays up when Burrow is not the active app (pinned panel
 // = always on top for real), and is not draggable until pinned.

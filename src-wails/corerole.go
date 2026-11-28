@@ -201,6 +201,7 @@ func setupNativeNotifications(n *notifications.NotificationService) {
 		return "denied"
 	}
 	wapp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		ensureNoDockIcon()
 		go func() {
 			ok, err := n.RequestNotificationAuthorization()
 			if !ok {

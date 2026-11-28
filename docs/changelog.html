@@ -80,12 +80,56 @@
   <h1>Burrow — Changelog</h1>
   <div class="tagline">Historie verzí v češtině. Co se změnilo a proč.</div>
 
+<!-- v1.5.0 -->
+<div class="release">
+  <div class="release-header">
+    <span class="version">v1.5.0</span>
+    <span class="tag tag-latest">nejnovější</span>
+    <span class="date">listopad 2026</span>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Výběr z klávesnice a worktree</div>
+    <ul>
+      <li><strong>Výběr projektu na úvodní obrazovce</strong> — klik na název projektu otevře Spotlight se seznamem repozitářů i worktree, ovladatelný šipkami; výběr jen přesměruje composer, nic nespouští.</li>
+      <li><strong>Nový výběr modelu</strong> — karty modelu a úsilí (effort), hledání napříč providery s autofocusem, <code>⌘⇧M</code> ho otevře v aktivním composeru.</li>
+      <li><strong>Worktree z existující větve</strong> — nové worktree umí checkoutnout lokální i jen vzdálenou (<code>origin</code>) větev.</li>
+      <li><strong>Správa worktree v Sidebaru</strong> — menu v hlavičce worktree, menu projektu vypíše všechna worktree ke smazání (volitelně i s větví), Copy path a indikátor běžícího terminálu u hlavičky projektu.</li>
+    </ul>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Vzhled</div>
+    <ul>
+      <li><strong>Volitelný maskot pracovního řádku</strong> — místo napevno zadaného jezevčíka vyber v Nastavení lišku, ježka, krtka, axolotla, robota nebo slizouna (<code>ui.workingMascot</code>); každý má vlastní jméno.</li>
+      <li><strong>WebGL pozadí Fire a Galaxy</strong> — plamen z doménově deformovaného shaderu (s ditheringem, bez pruhů v gradientu) s jiskrami a bokehem; Nebula dostala pomalu rotující spirální galaxii a občas proletí loď. GL vrstva se kreslí v poloviční rozlišení.</li>
+    </ul>
+  </div>
+
+  <div class="section fix">
+    <div class="section-label">Opravy</div>
+    <ul>
+      <li><strong>Obrázky v prohlížeči souborů</strong> — <code>FileViewer</code> zobrazoval binární obsah obrázku jako text; teď ho vykreslí jako obrázek.</li>
+      <li><strong>Názvy vláken kopírovaly příklad z promptu</strong> — on-device Apple model vkládal konkrétní ukázku „Fix PTY status dots“ do nesouvisejících titulků. Prompt má teď zástupný příklad a model se musí držet témat zprávy.</li>
+      <li><strong>Ikona jádra v Docku</strong> — <code>Burrow --core</code> se občas ukázal jako běžná aplikace s ikonou v Docku, protože Wails nastaví activation policy jen jednou při startu. Jádro ji teď znovu vynutí na <code>Accessory</code> po startu a při každém otevření tray panelu (<code>ensureNoDockIcon</code>).</li>
+    </ul>
+  </div>
+
+  <div class="section break">
+    <div class="section-label">Odstraněno</div>
+    <ul>
+      <li><strong>Nativní iOS aplikace a swift-client</strong> — složky <code>ios/</code> a <code>swift-client/</code> jsou pryč; telefon používá PWA (a WebView shell v <code>src-ios/</code>).</li>
+    </ul>
+  </div>
+</div>
+
+<hr class="divider" />
+
 <!-- v1.4.1 -->
 <div class="release">
   <div class="release-header">
     <span class="version">v1.4.1</span>
-    <span class="tag tag-latest">nejnovější</span>
-    <span class="date">listopad 2026</span>
+        <span class="date">listopad 2026</span>
   </div>
 
   <div class="section fix">
