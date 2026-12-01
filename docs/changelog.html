@@ -80,11 +80,35 @@
   <h1>Burrow — Changelog</h1>
   <div class="tagline">Historie verzí v češtině. Co se změnilo a proč.</div>
 
+<!-- v1.5.1 -->
+<div class="release">
+  <div class="release-header">
+    <span class="version">v1.5.1</span>
+    <span class="tag tag-latest">nejnovější</span>
+    <span class="date">prosinec 2026</span>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Karta konce tahu</div>
+    <ul>
+      <li><strong>Náhled git příkazu před Run</strong> — ask s <code>git add/commit/push</code> ukáže pod příkazem, co vezme: změny v pracovním stromu (<code>git status --short</code>), nebo u pushe bez změn commity, které ještě nejsou na upstreamu. Jen náhled; Go dál spouští uložený příkaz.</li>
+    </ul>
+  </div>
+
+  <div class="section fix">
+    <div class="section-label">Opravy</div>
+    <ul>
+      <li><strong>Šedé prázdné okno po otevření ze Spotlightu / Raycastu</strong> — otevření běžícího Burrow posílá „reopen“ core procesu (vlastní tray). Výchozí handler Wails zobrazil všechna skrytá okna: tray panel a prázdné okno tray toastů, které nejde zavřít kliknutím vedle. Hook na <code>ApplicationShouldHandleReopen</code> ho teď zruší a otevře jen hlavní okno.</li>
+    </ul>
+  </div>
+</div>
+
+<hr class="divider" />
+
 <!-- v1.5.0 -->
 <div class="release">
   <div class="release-header">
     <span class="version">v1.5.0</span>
-    <span class="tag tag-latest">nejnovější</span>
     <span class="date">listopad 2026</span>
   </div>
 

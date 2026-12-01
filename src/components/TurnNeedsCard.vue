@@ -35,6 +35,7 @@
             </button>
           </div>
           <pre class="needs-run-cmd">{{ ask.run.command }}</pre>
+          <pre v-if="gitPreview" class="needs-run-git" title="What this git command will take">{{ gitPreview }}</pre>
           <p v-if="runError" class="px-2.5 pb-1.5 text-[11.5px] text-[var(--red)]">{{ runError }}</p>
         </div>
         <!-- With descriptions the options stack as rows (label + what it leads to);
@@ -187,6 +188,27 @@ watch(
   { immediate: true },
 );
 
+// A git commit/push ask shows what it takes before Run: the working tree's
+// changes, or (nothing to commit) the commits not on the upstream yet.
+// Read-only preview; Go still runs only the stored command.
+const gitPreview = ref("");
+watch(
+  () => [props.cwd, ask.value?.run?.command, ask.value?.run?.state] as const,
+  async ([cwd, cmd, state]) => {
+    gitPreview.value = "";
+    if (!cwd || !cmd || state === "done" || !/\bgit\s+(add|commit|push)\b/.test(cmd)) return;
+    try {
+      const git = (args: string[]) => invoke<{ stdout: string }>("run_git", { cwd, args }).then((r) => r.stdout.trim());
+      let out = await git(["status", "--short"]);
+      if (!out && /\bgit\s+push\b/.test(cmd)) out = await git(["log", "--oneline", "@{u}..", "--"]).catch(() => "");
+      if (cwd === props.cwd && cmd === ask.value?.run?.command) gitPreview.value = out;
+    } catch {
+      /* no preview */
+    }
+  },
+  { immediate: true },
+);
+
 async function loadLoose() {
   const id = props.chatId;
   try {
@@ -311,6 +333,7 @@ function sendNext() {
 .needs-ask:hover, .needs-ask.picked { color: var(--chat-info); border-color: var(--chat-info); }
 .needs-ask.picked { background: color-mix(in srgb, var(--chat-info) 14%, transparent); }
 .needs-run { border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-bg); overflow: hidden; }
+.needs-run-git { margin: 0 10px 8px; padding: 6px 8px; max-height: 120px; overflow: auto; border-radius: 6px; background: var(--chat-border); font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; line-height: 1.45; white-space: pre; color: var(--muted-foreground); }
 .needs-run-cmd { margin: 0; padding: 6px 10px 8px; max-height: 160px; overflow: auto; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; color: var(--chat-text); }
 .needs-loose { display: flex; width: 100%; align-items: center; gap: 7px; padding: 2px 0; font-size: 12.5px; color: var(--chat-text); text-align: left; }
 .needs-loose.is-link:hover { text-decoration: underline; }

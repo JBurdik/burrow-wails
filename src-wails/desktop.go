@@ -475,6 +475,14 @@ func setupTray(a *App) {
 	if runtime.GOOS == "darwin" {
 		setupTrayToast()
 	}
+	// Spotlight / Raycast / Finder "open" of a running Burrow lands here (this
+	// process owns the bundle's tray). Wails' stock reopen handler Show()s every
+	// hidden window — the tray panel and an empty toast panel (grey box). A hook
+	// runs before listeners and cancels them; reopen means "the main window".
+	wapp.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(e *application.ApplicationEvent) {
+		e.Cancel()
+		showMainWindow()
+	})
 	// Unpinned: the stock toggle (re-positions under the icon). Pinned: toggle
 	// in place, so a panel the user dragged elsewhere stays there.
 	tray.OnClick(func() {
