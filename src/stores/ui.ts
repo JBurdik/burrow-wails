@@ -128,6 +128,11 @@ interface Prefs {
   worktreeCleanupInactive: boolean; // remove idle worktrees with no chats/tabs (same)
   worktreeCleanupInactiveDays: number; // idle threshold for the rule above, 0 = off
   holdToQuit: boolean; // ⌘Q must be held ~1 s to quit (read by Go, src-wails/quithold.go)
+  hibernation: boolean; // experiment: a finished thread waiting only on its sub-agents leaves the Inbox until they finish (read by Go, src-wails/chathibernate.go)
+  selectionBar: boolean; // experiment: a Copy / Quote / Explain bar over words selected in a reply
+  draftBlocks: boolean; // experiment: render ```draft (Slack / email) blocks as the message will go out, with Copy
+  keyHints: boolean; // experiment: holding ⌘ shows each button's shortcut beside it
+  archiveFlight: boolean; // experiment: archiving / snoozing the open thread animates it into its Sidebar heading
   cardReviewer: boolean; // experiment: a no-tools model judges acceptEdits chats' permission cards first (read by Go, src-wails/cardreview.go)
   cardReviewerModel: string; // "kind::provider::model::effort"; "" = Opus (Go's default)
   activityLog: boolean; // note clicks/routes/shortcuts/sends into <app-data>/activity (src/lib/activityLog.ts); never typed text
@@ -249,6 +254,11 @@ const DEFAULT_PREFS: Prefs = {
   subagentAutoDeliver: true,
   coreAtLogin: false,
   floatPopouts: false,
+  hibernation: false,
+  selectionBar: false,
+  draftBlocks: false,
+  keyHints: false,
+  archiveFlight: false,
   cardReviewer: false,
   cardReviewerModel: "",
   activityLog: false,
@@ -408,6 +418,11 @@ export const useUIStore = defineStore("ui", () => {
   const subagentAutoDeliver = ref<boolean>(loaded.subagentAutoDeliver ?? true);
   const coreAtLogin = ref<boolean>(loaded.coreAtLogin ?? false);
   const floatPopouts = ref<boolean>(loaded.floatPopouts ?? false);
+  const hibernation = ref<boolean>(loaded.hibernation ?? false);
+  const selectionBar = ref<boolean>(loaded.selectionBar ?? false);
+  const draftBlocks = ref<boolean>(loaded.draftBlocks ?? false);
+  const keyHints = ref<boolean>(loaded.keyHints ?? false);
+  const archiveFlight = ref<boolean>(loaded.archiveFlight ?? false);
   const cardReviewer = ref<boolean>(loaded.cardReviewer ?? false);
   const cardReviewerModel = ref<string>(loaded.cardReviewerModel ?? "");
   const activityLog = ref<boolean>(loaded.activityLog ?? false);
@@ -489,6 +504,11 @@ export const useUIStore = defineStore("ui", () => {
     subagentAutoDeliver.value = p.subagentAutoDeliver ?? true;
     coreAtLogin.value = p.coreAtLogin ?? false;
     floatPopouts.value = p.floatPopouts ?? false;
+    hibernation.value = p.hibernation ?? false;
+    selectionBar.value = p.selectionBar ?? false;
+    draftBlocks.value = p.draftBlocks ?? false;
+    keyHints.value = p.keyHints ?? false;
+    archiveFlight.value = p.archiveFlight ?? false;
     cardReviewer.value = p.cardReviewer ?? false;
     cardReviewerModel.value = p.cardReviewerModel ?? "";
     activityLog.value = p.activityLog ?? false;
@@ -696,6 +716,11 @@ export const useUIStore = defineStore("ui", () => {
         subagentAutoDeliver: subagentAutoDeliver.value,
         coreAtLogin: coreAtLogin.value,
         floatPopouts: floatPopouts.value,
+        hibernation: hibernation.value,
+        selectionBar: selectionBar.value,
+        draftBlocks: draftBlocks.value,
+        keyHints: keyHints.value,
+        archiveFlight: archiveFlight.value,
         cardReviewer: cardReviewer.value,
         cardReviewerModel: cardReviewerModel.value,
         activityLog: activityLog.value,
@@ -724,7 +749,7 @@ export const useUIStore = defineStore("ui", () => {
      soundWaitingId, soundWaitingCustomPath, soundVolume, rightPanelVisible, maxAgents, mcpMaxDepth, debugOverlay, debugIds, floatCorner, worktreesDir, defaultProjectDir, mode,
      ntfyEnabled, ntfyServer, ntfyTopic, ntfyToken, ntfyEvents, ntfyOnlyWhenAway,
      petsEnabled, petsSpeech, petsLeveling, workingMascot, floatChatEnabled, floatChatOpen,
-     sidebarVisible, sidebarWidth, rightPanelWidth, toastPosition, defaultChatAgent, spawnMode, channelMarker, chatAutoSleepMinutes, chatRecaps, worktreeFromOrigin, subagentAutoDeliver, coreAtLogin, floatPopouts, activityLog, cardReviewer, cardReviewerModel, sidebarInbox, holdToQuit, trayHotkey, worktreeCleanupMerged, worktreeCleanupInactive, worktreeCleanupInactiveDays, textGenerationModel, textGenerationPolicy, textGenerationRules],
+     sidebarVisible, sidebarWidth, rightPanelWidth, toastPosition, defaultChatAgent, spawnMode, channelMarker, chatAutoSleepMinutes, chatRecaps, worktreeFromOrigin, subagentAutoDeliver, coreAtLogin, floatPopouts, activityLog, hibernation, cardReviewer, cardReviewerModel, sidebarInbox, holdToQuit, trayHotkey, worktreeCleanupMerged, worktreeCleanupInactive, worktreeCleanupInactiveDays, textGenerationModel, textGenerationPolicy, textGenerationRules],
     () => {
       savePrefs();
       applyTheme();
@@ -1046,6 +1071,11 @@ export const useUIStore = defineStore("ui", () => {
     coreAtLogin,
     floatPopouts,
     activityLog,
+    hibernation,
+    selectionBar,
+    draftBlocks,
+    keyHints,
+    archiveFlight,
     cardReviewer,
     cardReviewerModel,
     sidebarInbox,

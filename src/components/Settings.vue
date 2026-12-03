@@ -166,6 +166,41 @@
             </div>
             <div class="flex items-center gap-4 s-row">
               <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                <span class="text-[13px] font-medium text-foreground">Hibernate threads waiting on sub-agents (experiment)</span>
+                <span class="text-[11px] text-muted-foreground">A finished thread whose only open work is its own sub-agents leaves the Inbox ("Waiting on N" under Working) and wakes when the last one finishes, with all their results in one turn. A failed or blocked sub-agent wakes it at once; a day at most.</span>
+              </div>
+              <Switch :checked="ui.hibernation" @update:checked="(v: boolean) => ui.hibernation = v" />
+            </div>
+            <div class="flex items-center gap-4 s-row">
+              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                <span class="text-[13px] font-medium text-foreground">Selection bar in replies (experiment)</span>
+                <span class="text-[11px] text-muted-foreground">Select words in a reply to Copy them with their links, Quote them into the composer, or Explain them in a side chat.</span>
+              </div>
+              <Switch :checked="ui.selectionBar" @update:checked="(v: boolean) => ui.selectionBar = v" />
+            </div>
+            <div class="flex items-center gap-4 s-row">
+              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                <span class="text-[13px] font-medium text-foreground">Draft blocks (experiment)</span>
+                <span class="text-[11px] text-muted-foreground">A Slack message or an email the agent drafts in a ```draft block is shown the way it will go out, with Copy.</span>
+              </div>
+              <Switch :checked="ui.draftBlocks" @update:checked="(v: boolean) => ui.draftBlocks = v" />
+            </div>
+            <div class="flex items-center gap-4 s-row">
+              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                <span class="text-[13px] font-medium text-foreground">Show shortcuts while ⌘ is held (experiment)</span>
+                <span class="text-[11px] text-muted-foreground">Hold ⌘ to see each button's keyboard shortcut beside it.</span>
+              </div>
+              <Switch :checked="ui.keyHints" @update:checked="(v: boolean) => ui.keyHints = v" />
+            </div>
+            <div class="flex items-center gap-4 s-row">
+              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                <span class="text-[13px] font-medium text-foreground">Archive animation (experiment)</span>
+                <span class="text-[11px] text-muted-foreground">Archiving or snoozing the open thread flies it into its Sidebar heading.</span>
+              </div>
+              <Switch :checked="ui.archiveFlight" @update:checked="(v: boolean) => ui.archiveFlight = v" />
+            </div>
+            <div class="flex items-center gap-4 s-row">
+              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
                 <span class="text-[13px] font-medium text-foreground">Inbox in the sidebar</span>
                 <span class="text-[11px] text-muted-foreground">Threads that need you or have an unread reply, from every project, in one Inbox at the top. Off: each project lists its own "Needs you" first.</span>
               </div>
