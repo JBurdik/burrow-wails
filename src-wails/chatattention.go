@@ -27,6 +27,9 @@ type ChatAttention struct {
 	// The last turn's end_turn said needs=nothing: an unread finish draws a
 	// tick instead of a dot.
 	SaidDone bool `json:"said_done"`
+	// Hibernating (chathibernate.go): how many of its sub-agents a finished
+	// thread waits on; 0 = not hibernating. Clients gate it on !inFlight.
+	WaitingOn int `json:"waiting_on"`
 }
 
 // chatAttentionFor is pure. Precedence is settledFor's: snooze, then the

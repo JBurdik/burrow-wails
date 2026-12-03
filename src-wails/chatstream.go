@@ -346,6 +346,7 @@ func (a *App) emitChatLine(chatID, kind, line string) {
 					a.applyChatPhase(chatID, pev) // also settles the turn audit
 					after := a.phases.Get("chat:" + chatID)
 					a.noteSubagentPhase(chatID, before, after, e)
+				a.noteHibernationChange(chatID, before, after)
 					if before.InFlight() && !after.InFlight() {
 						a.kickChatDelivery() // queued follow-ups go out now, not on the next sweep
 					}

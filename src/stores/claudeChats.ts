@@ -92,6 +92,8 @@ export interface ClaudeSession {
   settledSince?: number;
   needsYou?: boolean;
   saidDone?: boolean;
+  // Hibernating (chathibernate.go): sub-agents it waits on, 0 = not. Gate on !inFlight.
+  waitingOn?: number;
 }
 
 /**
@@ -161,6 +163,7 @@ interface ChatRow {
   settled_since?: number;
   needs_you?: boolean;
   said_done?: boolean;
+  waiting_on?: number;
 }
 
 /**
@@ -210,6 +213,7 @@ function sessionFromRow(r: ChatRow): ClaudeSession {
     settledSince: r.settled_since ?? 0,
     needsYou: !!r.needs_you,
     saidDone: !!r.said_done,
+    waitingOn: r.waiting_on ?? 0,
     busy: false,
   };
 }

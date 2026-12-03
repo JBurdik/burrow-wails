@@ -157,11 +157,12 @@
               <span v-if="group.repoId < 0" class="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground group-hover:hidden">{{ repoById(row.ws.parent_id ?? row.ws.id)?.name }}</span>
               <span v-if="row.tab.chatId != null && childrenOfChat(row.tab.chatId).length" class="flex shrink-0 cursor-pointer items-center gap-0.5 rounded px-0.5 text-[11.5px] text-secondary-foreground hover:bg-hover hover:text-foreground" :title="`${childrenOfChat(row.tab.chatId).length} sub-agents — open in the Right Panel`" @click.stop="openSubagent(childrenOfChat(row.tab.chatId)[0].id, row)"><PhUsersThree :size="12" />{{ childrenOfChat(row.tab.chatId).length }}</span>
               <span class="flex shrink-0 items-center gap-1 text-[11.5px] tabular-nums group-hover:hidden" :class="statusClass(row.tab.status)">
-                <PhWarningCircle v-if="attentionState(row) === 'needs-input'" :size="11" weight="fill" class="text-[var(--yellow)]" />
+                <span v-if="waitingOn(row)" title="Hibernating until its sub-agents finish">Waiting on {{ waitingOn(row) }}</span>
+                <PhWarningCircle v-else-if="attentionState(row) === 'needs-input'" :size="11" weight="fill" class="text-[var(--yellow)]" />
                 <PhCheck v-else-if="attentionState(row) === 'done-unread' && saidDone(row)" :size="12" weight="bold" class="text-[var(--green)]" title="Done — nothing needed from you" />
                 <span v-else-if="attentionState(row) === 'done-unread'" class="h-[7px] w-[7px] rounded-full bg-[var(--blue)]" title="Unread reply" />
                 <span v-else-if="row.tab.status === 'running'" class="sb-spark">{{ spinnerFrame }}</span>
-                <span v-if="row.tab.status !== 'running' && attentionState(row) !== 'done-unread'">{{ statusText(row) }}</span>
+                <span v-if="!waitingOn(row) && row.tab.status !== 'running' && attentionState(row) !== 'done-unread'">{{ statusText(row) }}</span>
               </span>
               <span class="sb-hover-acts hidden shrink-0 items-center gap-0.5 group-hover:flex">
                 <button class="sb-row-act" title="Archive" @click.stop="toggleSettled(row.tab, row.ws.id)"><PhArchive :size="12" /></button>
@@ -914,7 +915,7 @@ const shelf = shallowRef(EMPTY_WORKING_SHELF);
 const workingHover = ref(false);
 let shelfTimer: number | undefined;
 const runningKeys = computed(() =>
-  allRows.value.filter((r) => r.tab.status === "running").map(rowKey).sort().join(","),
+  allRows.value.filter((r) => r.tab.status === "running" || waitingOn(r) > 0).map(rowKey).sort().join(","),
 );
 function stepShelf() {
   window.clearTimeout(shelfTimer);
@@ -1058,6 +1059,12 @@ const topGroups = computed(() =>
 function saidDone(row: ActivityRow): boolean {
   return row.tab.chatId != null && !!chats.sessions.find((s) => s.id === row.tab.chatId)?.saidDone;
 }
+// Hibernating (plan 013): a finished thread waiting on its own sub-agents sits
+// in Working, out of the Inbox. Go computes the count; the in-flight gate is ours.
+function waitingOn(row: ActivityRow): number {
+  if (row.tab.chatId == null || ["running", "permission", "waiting"].includes(row.tab.status)) return 0;
+  return chats.sessions.find((s) => s.id === row.tab.chatId)?.waitingOn ?? 0;
+}
 function needsYou(row: ActivityRow): boolean {
   if (attentionState(row) === "needs-input") return true;
   if (row.tab.chatId == null || row.tab.status === "running") return false;
@@ -1070,7 +1077,7 @@ const INBOX = -2;
 // Opening an unread row reads it; it stays in the Inbox while it's the open
 // one, so it doesn't jump away under the cursor.
 const inboxSticky = ref<string | null>(null);
-const inboxUnread = (r: ActivityRow) => attentionState(r) === "done-unread" || (inboxSticky.value === rowKey(r) && isActiveRow(r));
+const inboxUnread = (r: ActivityRow) => waitingOn(r) === 0 && (attentionState(r) === "done-unread" || (inboxSticky.value === rowKey(r) && isActiveRow(r)));
 const inboxGroups = computed(() => {
   if (!ui.sidebarInbox) return withWorking(topGroups.value.map((g) => ({ ...g, ...needsYouFirst(g.rows, needsYou) })));
   const { inbox, needs, groups } = liftInbox(topGroups.value, needsYou, inboxUnread, (id) => id === PINNED);

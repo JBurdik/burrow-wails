@@ -209,6 +209,14 @@ reviewed (`cardNeverReviewed`): AskUserQuestion / ExitPlanMode and burrow verbs 
 another chat / tab; a request an "Always allow" rule covers (`cardRuleKeys` = TS `ruleKeys`). A `control_cancel_request`
 during review drops the held card (`heldCards`).
 
+**Hibernation** (`chathibernate.go`, experiment `uiPrefs.hibernation`, off by default; plan 013): a top-level thread whose
+last end_turn said `nothing` while its own non-side sub-agents are in flight (none with a lower `permRank`, last activity
+< 24 h) is **hibernating** — derived, never stored: `waiting_on` on every list_chats row (`fillWaitingOn`; clients gate it
+on !inFlight, Sidebar / threadFeed put it in Working with "Waiting on N", never Inbox / Unread). `noticeDeliveries` holds a
+non-failed completion while the parent hibernates; a failed or blocked one goes at once; the last sibling's delivery
+carries every held one (`batchHeldNotices`, one turn, claimed / unclaimed together). A sub-agent's in-flight flip emits
+`chats-changed` (`noteHibernationChange`). Not checked: git loose ends. iOS: not yet.
+
 **Threads already on it** (`chatsamework.go`, threadbear's sameWork): a top-level thread's **first** Claude prompt is
 compared (word overlap, `sameWorkTokens` / `sameWorkScore`, no model) with open top-level threads' title + recap + first
 prompt, same repo boosted; ≤ 3 hits ride as a **hidden** extra text block on that prompt (`claudeSend(..., hidden)` —

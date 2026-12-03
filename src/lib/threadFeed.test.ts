@@ -45,6 +45,13 @@ describe("threadFeed", () => {
     expect(feedGroups(rows, 0).find((x) => x.key === "recent")!.rows).toEqual([]);
   });
 
+  it("keeps a hibernating thread in Working, out of Unread", () => {
+    const hib = rows.map((r) => (r.key === "chat:3" ? { ...r, waitingOn: 2 } : r));
+    const g = Object.fromEntries(feedGroups(hib).map((x) => [x.key, x.rows.map((r) => r.key)]));
+    expect(g.working.sort()).toEqual(["chat:1", "chat:3", "pty:9"]);
+    expect(g.unread).toEqual([]);
+  });
+
   it("a settled thread whose end_turn asked is Needs you; a running one stays Working", () => {
     const asked = { needsYou: true } as Partial<ClaudeSession>;
     const r = feedRows(snap, [chat(1, 1, asked), chat(3, 1, asked), chat(4, 1, asked)], {}, now);

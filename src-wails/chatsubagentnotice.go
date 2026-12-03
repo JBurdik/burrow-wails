@@ -200,6 +200,7 @@ func (a *App) noticeDeliveries(now time.Time, send chatSender, delivered *[]int6
 			}
 			var text string
 			markCollected := false
+			var batch []heldNotice // more finished siblings sent in this same turn
 			auto := &autoSend{Kind: "subagent", Label: subagentName(child) + " finished"}
 			switch n.kind {
 			case "done":
@@ -207,7 +208,14 @@ func (a *App) noticeDeliveries(now time.Time, send chatSender, delivered *[]int6
 					drop() // collect_results / wait_result already took it
 					return false
 				}
+				failed := strings.HasPrefix(n.sum, "failed")
+				if !failed && a.hibernating(parent) > 0 {
+					return false // hibernating: held until the last sibling finishes (chathibernate.go)
+				}
 				text, markCollected = a.subagentDoneText(child, n.sum)
+				if !failed && a.hibernationOn() {
+					text, batch = a.batchHeldNotices(n.parentID, n.childID, n.key, text, &auto.Label)
+				}
 			case "blocked":
 				auto.Label = subagentName(child) + " needs an answer"
 				if a.phases != nil && !isBlocked(a.phases.Get("chat:"+strconv.FormatInt(child.ID, 10)).State) {
@@ -223,7 +231,16 @@ func (a *App) noticeDeliveries(now time.Time, send chatSender, delivered *[]int6
 				now.UnixMilli(), n.childID, n.key); err != nil {
 				return false
 			}
+			for _, b := range batch {
+				_, _ = a.db.Exec(`UPDATE subagent_notices SET delivered_at = ? WHERE child_id = ? AND key = ? AND delivered_at = 0`, now.UnixMilli(), b.childID, b.key)
+			}
+			unclaimBatch := func() {
+				for _, b := range batch {
+					_, _ = a.db.Exec(`UPDATE subagent_notices SET delivered_at = 0 WHERE child_id = ? AND key = ?`, b.childID, b.key)
+				}
+			}
 			if err := send(n.parentID, text, nil, "", auto); err != nil {
+				unclaimBatch()
 				if errors.Is(err, errChatBusy) {
 					_, _ = a.db.Exec(`UPDATE subagent_notices SET delivered_at = 0 WHERE child_id = ? AND key = ?`, n.childID, n.key)
 					return false
@@ -238,6 +255,14 @@ func (a *App) noticeDeliveries(now time.Time, send chatSender, delivered *[]int6
 			}
 			if markCollected {
 				_ = a.MarkCollected(child.ID)
+			}
+			for _, b := range batch {
+				if b.collect {
+					_ = a.MarkCollected(b.childID)
+				}
+				if delivered != nil {
+					*delivered = append(*delivered, b.childID)
+				}
 			}
 			if delivered != nil {
 				*delivered = append(*delivered, n.childID)

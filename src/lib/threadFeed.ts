@@ -33,6 +33,8 @@ export interface FeedRow {
   asksYou?: boolean;
   /** The project's logo (a worktree shows its repo's). */
   icon?: string;
+  /** Hibernating: sub-agents this finished thread waits on (Go's waiting_on), 0 = not. */
+  waitingOn?: number;
 }
 
 export interface PtyPermRequest {
@@ -59,8 +61,8 @@ export function feedGroups(rows: FeedRow[], recentCap = Infinity): FeedGroup[] {
   const rest = rows.filter((r) => !rowNeedsYou(r));
   return [
     { key: "needs", label: "Needs you", rows: rows.filter(rowNeedsYou) },
-    { key: "working", label: "Working", rows: rest.filter((r) => r.status === "running") },
-    { key: "unread", label: "Unread", rows: rest.filter((r) => unread(r.status)) },
+    { key: "working", label: "Working", rows: rest.filter((r) => r.status === "running" || !!r.waitingOn) },
+    { key: "unread", label: "Unread", rows: rest.filter((r) => !r.waitingOn && unread(r.status)) },
     { key: "recent", label: "Recent", rows: rest.filter((r) => r.status === "idle").slice(0, recentCap) },
   ];
 }
@@ -82,10 +84,12 @@ export function feedRows(
     const phase = snap.phases[`chat:${c.id}`] as Phase | undefined;
     const status = displayStatus(phase, seen[`chat:${c.id}`] ?? 0, false);
     if (settledFor({ ...c, status }, now)) continue;
+    const waitingOn = status === "running" || needsYou(status) ? 0 : (c.waitingOn ?? 0);
     out.push({
       key: `chat:${c.id}`, kind: "chat", id: c.id, workspaceId: c.workspaceId, repoId: repoOf(c.workspaceId),
       title: c.title || `Chat ${c.id}`, workspace: byId.get(c.workspaceId)?.name ?? "",
-      detail: status === "permission" || status === "waiting" ? (phase?.detail ?? "") : "",
+      detail: status === "permission" || status === "waiting" ? (phase?.detail ?? "") : waitingOn ? `Waiting on ${waitingOn}` : "",
+      waitingOn,
       status, route: `/ws/${c.workspaceId}?chat=${c.id}`, recap: c.recap, asksYou: c.needsYou, icon: icons[repoOf(c.workspaceId)],
       at: Math.max(c.lastActivityAt ?? 0, phase?.updated_at ?? 0),
     });

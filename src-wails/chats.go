@@ -226,7 +226,11 @@ func (a *App) ListChats() ([]Chat, error) {
 		c.ChatAttention = chatAttentionFor(c, now)
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	a.fillWaitingOn(out, now)
+	return out, nil
 }
 
 // CreateChat inserts a chat and returns it with the id the DATABASE assigned.
