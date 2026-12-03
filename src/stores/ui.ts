@@ -128,6 +128,8 @@ interface Prefs {
   worktreeCleanupInactive: boolean; // remove idle worktrees with no chats/tabs (same)
   worktreeCleanupInactiveDays: number; // idle threshold for the rule above, 0 = off
   holdToQuit: boolean; // ⌘Q must be held ~1 s to quit (read by Go, src-wails/quithold.go)
+  cardReviewer: boolean; // experiment: a no-tools model judges acceptEdits chats' permission cards first (read by Go, src-wails/cardreview.go)
+  cardReviewerModel: string; // "kind::provider::model::effort"; "" = Opus (Go's default)
   activityLog: boolean; // note clicks/routes/shortcuts/sends into <app-data>/activity (src/lib/activityLog.ts); never typed text
   floatPopouts: boolean; // popped-out terminal/chat windows open floating (no zoom button, tiling WMs float them)
   sidebarInbox: boolean; // a global Inbox (needs you + unread) above the per-project groups
@@ -247,6 +249,8 @@ const DEFAULT_PREFS: Prefs = {
   subagentAutoDeliver: true,
   coreAtLogin: false,
   floatPopouts: false,
+  cardReviewer: false,
+  cardReviewerModel: "",
   activityLog: false,
   sidebarInbox: true,
   holdToQuit: true,
@@ -404,6 +408,8 @@ export const useUIStore = defineStore("ui", () => {
   const subagentAutoDeliver = ref<boolean>(loaded.subagentAutoDeliver ?? true);
   const coreAtLogin = ref<boolean>(loaded.coreAtLogin ?? false);
   const floatPopouts = ref<boolean>(loaded.floatPopouts ?? false);
+  const cardReviewer = ref<boolean>(loaded.cardReviewer ?? false);
+  const cardReviewerModel = ref<string>(loaded.cardReviewerModel ?? "");
   const activityLog = ref<boolean>(loaded.activityLog ?? false);
   const sidebarInbox = ref<boolean>(loaded.sidebarInbox ?? true);
   const holdToQuit = ref<boolean>(loaded.holdToQuit ?? true);
@@ -483,6 +489,8 @@ export const useUIStore = defineStore("ui", () => {
     subagentAutoDeliver.value = p.subagentAutoDeliver ?? true;
     coreAtLogin.value = p.coreAtLogin ?? false;
     floatPopouts.value = p.floatPopouts ?? false;
+    cardReviewer.value = p.cardReviewer ?? false;
+    cardReviewerModel.value = p.cardReviewerModel ?? "";
     activityLog.value = p.activityLog ?? false;
     sidebarInbox.value = p.sidebarInbox ?? true;
     holdToQuit.value = p.holdToQuit ?? true;
@@ -688,6 +696,8 @@ export const useUIStore = defineStore("ui", () => {
         subagentAutoDeliver: subagentAutoDeliver.value,
         coreAtLogin: coreAtLogin.value,
         floatPopouts: floatPopouts.value,
+        cardReviewer: cardReviewer.value,
+        cardReviewerModel: cardReviewerModel.value,
         activityLog: activityLog.value,
         sidebarInbox: sidebarInbox.value,
         holdToQuit: holdToQuit.value,
@@ -714,7 +724,7 @@ export const useUIStore = defineStore("ui", () => {
      soundWaitingId, soundWaitingCustomPath, soundVolume, rightPanelVisible, maxAgents, mcpMaxDepth, debugOverlay, debugIds, floatCorner, worktreesDir, defaultProjectDir, mode,
      ntfyEnabled, ntfyServer, ntfyTopic, ntfyToken, ntfyEvents, ntfyOnlyWhenAway,
      petsEnabled, petsSpeech, petsLeveling, workingMascot, floatChatEnabled, floatChatOpen,
-     sidebarVisible, sidebarWidth, rightPanelWidth, toastPosition, defaultChatAgent, spawnMode, channelMarker, chatAutoSleepMinutes, chatRecaps, worktreeFromOrigin, subagentAutoDeliver, coreAtLogin, floatPopouts, activityLog, sidebarInbox, holdToQuit, trayHotkey, worktreeCleanupMerged, worktreeCleanupInactive, worktreeCleanupInactiveDays, textGenerationModel, textGenerationPolicy, textGenerationRules],
+     sidebarVisible, sidebarWidth, rightPanelWidth, toastPosition, defaultChatAgent, spawnMode, channelMarker, chatAutoSleepMinutes, chatRecaps, worktreeFromOrigin, subagentAutoDeliver, coreAtLogin, floatPopouts, activityLog, cardReviewer, cardReviewerModel, sidebarInbox, holdToQuit, trayHotkey, worktreeCleanupMerged, worktreeCleanupInactive, worktreeCleanupInactiveDays, textGenerationModel, textGenerationPolicy, textGenerationRules],
     () => {
       savePrefs();
       applyTheme();
@@ -1036,6 +1046,8 @@ export const useUIStore = defineStore("ui", () => {
     coreAtLogin,
     floatPopouts,
     activityLog,
+    cardReviewer,
+    cardReviewerModel,
     sidebarInbox,
     holdToQuit,
     trayHotkey,

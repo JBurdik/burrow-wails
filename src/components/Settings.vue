@@ -158,6 +158,14 @@
             </div>
             <div class="flex items-center gap-4 s-row">
               <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                <span class="text-[13px] font-medium text-foreground">Card reviewer (experiment)</span>
+                <span class="text-[11px] text-muted-foreground">In a Claude chat on "accept edits", a model with no tools looks at a permission card first and allows it when it plainly fits the task. Anything doubtful still comes to you, with its reason. Questions, plans and spawning, scheduling or messaging other threads always come to you.</span>
+              </div>
+              <Select v-if="ui.cardReviewer" v-model="cardReviewerModel" class="min-w-[150px]" :options="CARD_REVIEWER_MODELS" />
+              <Switch :checked="ui.cardReviewer" @update:checked="(v: boolean) => ui.cardReviewer = v" />
+            </div>
+            <div class="flex items-center gap-4 s-row">
+              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
                 <span class="text-[13px] font-medium text-foreground">Inbox in the sidebar</span>
                 <span class="text-[11px] text-muted-foreground">Threads that need you or have an unread reply, from every project, in one Inbox at the top. Off: each project lists its own "Needs you" first.</span>
               </div>
@@ -1446,6 +1454,14 @@ const update = useUpdateStore();
 const chatAgentOptions = computed(() =>
   providers.chatAgents.map((a) => ({ value: a.id, label: a.providerId === "openai-compatible" ? a.name : `${a.name} (${transportLabel(a.transport as Exclude<typeof a.transport, "none">)})` })),
 );
+const CARD_REVIEWER_MODELS = [
+  { value: "claude::claude::claude-opus-5-5", label: "Opus 5.5" },
+  { value: "claude::claude::claude-sonnet-5-5", label: "Sonnet 5.5" },
+];
+const cardReviewerModel = computed({
+  get: () => ui.cardReviewerModel || CARD_REVIEWER_MODELS[0].value,
+  set: (v: string) => { ui.cardReviewerModel = v; },
+});
 const AUTO_SLEEP_OPTIONS = [
   { value: "0", label: "Off" },
   { value: "15", label: "After 15 min" },

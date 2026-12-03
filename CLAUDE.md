@@ -199,6 +199,16 @@ sub-agent of the writer; refused from a sub-agent) or `ChatSubmit` (send), store
 user's next `submit` to the writer gets `[Pressed: <label>]` lines appended (once, `reported`). Rewind / clear / delete
 drop presses at ≥ the cut. iOS native: not rendered (stays a code block).
 
+**Card reviewer** (`cardreview.go`, experiment `uiPrefs.cardReviewer`, off by default; plan 013, threadbear's): in a
+**Claude** chat on **`acceptEdits`**, a `can_use_tool` line is **held** in the Claude line callback (`maybeHoldCard`) —
+not in `chat_stream`, no `request.opened`, so the phase stays running — while `claude -p --tools ""` (empty temp dir, no
+settings/MCP/session; `uiPrefs.cardReviewerModel`, default Opus) judges it against the chat's first / latest prompt.
+`allow` → Go writes the `control_response` itself + a "✓ Allowed by the reviewer" receipt; anything else (ask, error,
+timeout, input > 40 k / brief > 12 k) → a receipt with the reason, then the held line is emitted as it arrived. Never
+reviewed (`cardNeverReviewed`): AskUserQuestion / ExitPlanMode and burrow verbs that spawn, schedule, move, or act on
+another chat / tab; a request an "Always allow" rule covers (`cardRuleKeys` = TS `ruleKeys`). A `control_cancel_request`
+during review drops the held card (`heldCards`).
+
 **Threads already on it** (`chatsamework.go`, threadbear's sameWork): a top-level thread's **first** Claude prompt is
 compared (word overlap, `sameWorkTokens` / `sameWorkScore`, no model) with open top-level threads' title + recap + first
 prompt, same repo boosted; ≤ 3 hits ride as a **hidden** extra text block on that prompt (`claudeSend(..., hidden)` —

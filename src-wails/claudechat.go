@@ -230,11 +230,17 @@ func (a *App) startClaude(id, cwd, resumeSessionID string, l ClaudeLaunch) error
 			"BURROW_CALLER_TOKEN="+a.callerKeyEnv("chat", chatID))
 	}
 
+	emit := func(line string) {
+		a.observeClaudeLine(id, line)
+		a.emitChatLine(id, "claude-data", line)
+		a.noteBgTaskLine(id, line) // after the line, outside every lock (chatbgnotes.go)
+	}
 	return a.claudeMgr().Start(id, bin, args, cwd, env,
 		func(line string) {
-			a.observeClaudeLine(id, line)
-			a.emitChatLine(id, "claude-data", line)
-			a.noteBgTaskLine(id, line) // after the line, outside every lock (chatbgnotes.go)
+			if a.maybeHoldCard(id, line, emit) { // card reviewer (cardreview.go)
+				return
+			}
+			emit(line)
 		},
 		func() { a.emitChatLine(id, "claude-data", `{"type":"exit"}`) },
 	)
