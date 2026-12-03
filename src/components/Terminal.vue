@@ -178,7 +178,7 @@
       <PhTerminalWindow :size="40" weight="thin" class="text-muted-foreground" />
       <p class="text-sm font-medium text-foreground">No terminals open</p>
       <p class="text-xs text-muted-foreground">Launch an agent above or open a new terminal</p>
-      <button class="mt-2 flex items-center gap-1.5 rounded-md border-0 bg-accent px-4 py-[7px] text-xs font-semibold text-white hover:bg-[var(--accent-dim)]" @click="addTab()">
+      <button class="mt-2 flex items-center gap-1.5 rounded-md border-0 bg-accent px-4 py-[7px] text-xs font-semibold text-white hover:bg-[var(--accent-dim)]" data-keyhint="newTab" @click="addTab()">
         <PhPlus :size="13" /> New Terminal
       </button>
     </div>

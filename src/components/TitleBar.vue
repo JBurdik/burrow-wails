@@ -19,6 +19,7 @@
     <!-- Sidebar toggle — the sidebar is hidden by default (⌘B) -->
     <button
       class="tb-btn shrink-0 [-webkit-app-region:no-drag]"
+      data-keyhint="sidebar"
       :class="sidebarVisible && 'text-accent'"
       :title="sidebarVisible ? 'Hide sidebar (⌘B)' : 'Show sidebar (⌘B)'"
       @click="$emit('toggle-sidebar')"
@@ -98,15 +99,15 @@
       </div>
     </div>
 
-      <button class="tb-btn [-webkit-app-region:no-drag]" title="Search (⌘P)" @click="ui.openSpotlight()"><PhMagnifyingGlass :size="15" /></button>
+      <button class="tb-btn [-webkit-app-region:no-drag]" data-keyhint="palette" title="Search (⌘P)" @click="ui.openSpotlight()"><PhMagnifyingGlass :size="15" /></button>
       <div class="flex-1" data-tauri-drag-region />
     </div>
 
     <!-- Main area: back · home · forward, then what's on screen. -->
     <div class="flex min-w-0 flex-1 items-center gap-1 pl-3" data-tauri-drag-region>
-      <button class="tb-btn tb-wide [-webkit-app-region:no-drag]" :title="navTip.back" @mouseenter="refreshNavTips" @click="router.back()"><PhCaretLeft :size="14" /></button>
+      <button class="tb-btn tb-wide [-webkit-app-region:no-drag]" data-keyhint="historyBack" :title="navTip.back" @mouseenter="refreshNavTips" @click="router.back()"><PhCaretLeft :size="14" /></button>
       <button class="tb-btn tb-wide [-webkit-app-region:no-drag]" title="New thread" @click="ui.openWelcome()"><PhCircle :size="12" weight="bold" /></button>
-      <button class="tb-btn tb-wide [-webkit-app-region:no-drag]" :title="navTip.forward" @mouseenter="refreshNavTips" @click="router.forward()"><PhCaretRight :size="14" /></button>
+      <button class="tb-btn tb-wide [-webkit-app-region:no-drag]" data-keyhint="historyForward" :title="navTip.forward" @mouseenter="refreshNavTips" @click="router.forward()"><PhCaretRight :size="14" /></button>
       <span class="ml-2 min-w-0 truncate text-[13.5px] font-medium text-foreground" data-tauri-drag-region>
         <span v-if="crumbProject" class="text-muted-foreground">{{ crumbProject }} / </span>{{ screenTitle }}
       </span>
@@ -180,11 +181,12 @@
       >
         <PhInfo :size="14" />
       </button>
-      <button class="tb-btn" title="Terminal in the right panel (⌘J)" @click="$emit('toggle-bottom')">
+      <button class="tb-btn" data-keyhint="bottomPanel" title="Terminal in the right panel (⌘J)" @click="$emit('toggle-bottom')">
         <PhTerminalWindow :size="14" />
       </button>
       <button
         class="tb-btn"
+        data-keyhint="rightPanel"
         :class="rightPanelVisible && 'text-accent'"
         :title="rightPanelVisible ? 'Hide explorer & git' : 'Show explorer & git'"
         @click="$emit('toggle-rightpanel')"
