@@ -45,6 +45,18 @@ _Avoid_: phase
 A thread that needs no attention now (snoozed, settled by hand, or 3 days quiet with no open ask); Go computes when it starts (`settled_since`), a client adds only "not while in flight". Settled threads leave the active lists; archived is a separate, explicit step.
 _Avoid_: done, idle
 
+**Hibernating**:
+A finished thread whose only open business is its own sub-agents still at work (none with less access than it). It stays out of the Inbox ("Waiting on N") and wakes by itself: at once when a sub-agent fails or needs the user, otherwise when the last one finishes, carrying all their results in one turn; after a day at the latest. Not settled (it will act again without the user) and not snoozed (sub-agents wake it, not a clock).
+_Avoid_: sleeping (that is the chat process being stopped), waiting
+
+**Card reviewer**:
+A model with no tools that stands in for the user's Allow on a permission request in a Claude chat running in `acceptEdits`. It judges the request against what the thread was asked to do: allows it with a stated reason, or hands it to the user with one. Questions, plans and anything that grants lasting access always go to the user.
+_Avoid_: auto-approve, classifier (Claude's own `auto` mode has that)
+
+**Experiment**:
+A new behaviour shipped behind its own switch in Settings, off by default, with a recorded way to take it out.
+_Avoid_: feature flag, beta
+
 **Read receipt**:
 The per-client, per-subject record of when the user last saw a PTY or chat, used to turn `done` into `review`.
 _Avoid_: seen flag, unread
@@ -77,4 +89,8 @@ _Avoid_: optimistic message, pending bubble
 
 **Visual block**:
 A fenced ```` ```visual ```` (or ```` ```questions ```` / ```` ```mermaid ````) block in an agent reply that the chat renders as a rich element — chart, stat tiles, table, image, page card, or question form — instead of code. Plain JSON, so it works for every provider; agents learn the format from the `burrow-visuals` skill. An image part holds a file path, not the bytes.
+
+**Draft block**:
+A fenced ```` ```draft ```` block in a reply holding a message the agent wrote for the user to send elsewhere (a Slack message or an email), shown the way it will go out, with Copy.
+_Avoid_: template, snippet
 _Avoid_: widget, artifact, rich block
