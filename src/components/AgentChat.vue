@@ -140,6 +140,13 @@
 
     <div class="relative flex min-h-0 flex-1">
     <ThreadFindBar :messages="messages" :container="scrollEl" @reveal="revealForFind" />
+    <SelectionBar
+      v-if="uiStore.selectionBar"
+      :root="scrollEl"
+      :can-explain="!compact && !phone && sideChatAvailable"
+      @quote="(q) => quoteIntoComposer(q, true)"
+      @explain="explainSelection"
+    />
     <div ref="scrollEl" :data-workspace-id="props.workspaceId" @scroll.passive="onScroll" @dragover="onThreadDragOver" @drop="onThreadDrop" class="chat-messages relative flex flex-1 flex-col overflow-y-auto py-6 pb-2 [scroll-behavior:smooth] [-webkit-user-select:text] [user-select:text]">
       <div class="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-0.5">
       <!-- A remount starts with no messages until the transcript is read back, which on
@@ -409,10 +416,11 @@
                 @follow-up="jumpToFeedback"
                 @quote="quoteIntoComposer"
                 :can-explain="!compact && !phone && sideChatAvailable"
+                :bar="uiStore.selectionBar"
                 @explain="explainSelection"
               >
                 <!-- eslint-disable-next-line vue/no-v-html -->
-                <div class="md-body" v-html="renderAssistantMd(msg)" @click="onRichBlockClick" />
+                <div class="md-body" data-reply v-html="renderAssistantMd(msg)" @click="onRichBlockClick" />
               </TranscriptComments>
             </div>
             <div class="mt-0.5 flex flex-shrink-0 items-center">
@@ -971,6 +979,8 @@ import {
   setAcpCapabilities, setAcpChatSetting, type AcpChatSettings,
 } from "@/lib/acpSettings";
 import TranscriptComments from "./review/TranscriptComments.vue";
+import SelectionBar from "./SelectionBar.vue";
+import { copyRich } from "@/lib/selectionCopy";
 import TranscriptFeedbackBar from "./review/TranscriptFeedbackBar.vue";
 import { useTranscriptFeedback } from "@/composables/useTranscriptFeedback";
 import { insertQuote } from "@/lib/transcriptFeedback";
@@ -992,7 +1002,7 @@ const answeredMsgIds = computed(() => {
   return ids;
 });
 function renderAssistantMd(msg: ChatMessage): string {
-  const md = () => renderChatMd(msg.text, answeredMsgIds.value.has(msg.id));
+  const md = () => renderChatMd(msg.text, answeredMsgIds.value.has(msg.id), uiStore.draftBlocks);
   // ```action buttons need the row's transcript index (Go's id); a local row has none.
   const html = msg.id >= 0 ? withActions(msg.id, actionPresses.value, chatTitleOf, md) : md();
   return DOMPurify.sanitize(linkifyFileRefs(html));
@@ -1041,6 +1051,16 @@ async function pressAction(btn: HTMLButtonElement) {
 
 // The questions form is v-html, so its clicks are delegated: selection state
 // lives in the DOM (aria-pressed) until Send reads it back.
+// ```draft card Copy (draftBlock.ts): the body's HTML + the plain text the
+// renderer stashed on the card.
+async function copyDraft(btn: HTMLButtonElement) {
+  const card = btn.closest<HTMLElement>(".cd");
+  if (!card) return;
+  await copyRich(card.querySelector(".cd-body")?.innerHTML ?? "", decodeURIComponent(card.dataset.cdPlain ?? "")).catch(() => {});
+  btn.textContent = "Copied";
+  setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+}
+
 function onRichBlockClick(event: MouseEvent) {
   const target = event.target as HTMLElement;
   const ca = target.closest<HTMLButtonElement>("button.ca");
@@ -1054,6 +1074,8 @@ function onRichBlockClick(event: MouseEvent) {
   }
   const sh = target.closest<HTMLElement>("[data-sh-action]");
   if (sh) { void runShellBlock(sh); return; }
+  const cd = target.closest<HTMLButtonElement>("[data-cd-action]");
+  if (cd) { void copyDraft(cd); return; }
   const ch = target.closest<HTMLElement>("[data-ch-action]");
   if (ch) {
     pageView.value = { title: "HTML preview", path: "", html: decodeURIComponent(ch.closest<HTMLElement>(".cm-html")?.dataset.htmlSrc ?? "") };

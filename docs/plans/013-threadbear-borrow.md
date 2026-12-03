@@ -100,7 +100,9 @@ A small bar over words selected in an agent reply: **Copy** (HTML + markdown, li
 a side chat — `chat_side_create`, forks the session — with the quote and "explain this").
 Explain hidden for generic ACP (no side chat). Desktop + phone web.
 
-**Taking it out.** Delete the bar component and its mount in AgentChat.
+**Taking it out.** Delete `SelectionBar.vue` + `src/lib/selectionCopy.ts` (drafts' Copy uses
+`copyRich` from it), its mount and `data-reply` in AgentChat, and TranscriptComments' `bar` prop
+(it hides that row's own Quote / Explain while the bar is on).
 
 ## 4. Draft blocks (`uiPrefs.draftBlocks`)
 
@@ -110,7 +112,8 @@ shows them, every line kept; email: blank lines kept, addresses linked), with **
 + plain). An unclosed fence stays code. Desktop + phone web; **iOS native keeps it a code
 block** (like action blocks). Taught in the `burrow-visuals` skill.
 
-**Taking it out.** Delete the renderer, its fence case and the skill paragraph.
+**Taking it out.** Delete `src/lib/draftBlock.ts` (+ test), its fence case and `drafts` arg in
+`chatBlocks.ts`, `copyDraft` in AgentChat, the `.cd` CSS and the skill paragraph.
 
 ## 5. ⌘ key hints (`uiPrefs.keyHints`)
 

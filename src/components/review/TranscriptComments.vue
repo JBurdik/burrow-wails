@@ -3,7 +3,7 @@ import { computed, nextTick, shallowRef, useTemplateRef } from "vue";
 import { PhChatCircleText, PhX, PhArrowSquareOut, PhQuotes, PhQuestion, PhLightbulb } from "@phosphor-icons/vue";
 import { selectedTranscriptQuote, type TranscriptQuote, type TranscriptNote } from "@/lib/transcriptFeedback";
 
-const props = defineProps<{ messageId: number; text: string; partial?: boolean; notes: TranscriptNote[]; canExplain?: boolean }>();
+const props = defineProps<{ messageId: number; text: string; partial?: boolean; notes: TranscriptNote[]; canExplain?: boolean; bar?: boolean }>();
 const emit = defineEmits<{
   add: [quote: TranscriptQuote, body: string];
   remove: [id: string];
@@ -69,13 +69,14 @@ function cancel() {
       <button v-if="hasSelection" type="button" :class="actionClass" title="Comment on selection (⌘⌥M / Ctrl+Alt+M)" @mousedown.prevent @click="startComment">
         <PhChatCircleText :size="12" /> Comment on selection
       </button>
-      <button type="button" :class="actionClass" title="Insert the selection into the composer as a quote" @mousedown.prevent @click="quote(false)">
+      <!-- bar: the floating selection bar (SelectionBar.vue) has Quote / Explain. -->
+      <button v-if="!bar" type="button" :class="actionClass" title="Insert the selection into the composer as a quote" @mousedown.prevent @click="quote(false)">
         <PhQuotes :size="12" /> Quote
       </button>
       <button type="button" :class="actionClass" title="Quote the selection and start a question about it" @mousedown.prevent @click="quote(true)">
         <PhQuestion :size="12" /> Ask about this
       </button>
-      <button v-if="canExplain" type="button" :class="actionClass" title="Explain the selection in a side chat, without touching this thread" @mousedown.prevent @click="explain">
+      <button v-if="canExplain && !bar" type="button" :class="actionClass" title="Explain the selection in a side chat, without touching this thread" @mousedown.prevent @click="explain">
         <PhLightbulb :size="12" /> Explain
       </button>
     </div>
