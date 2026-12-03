@@ -106,6 +106,7 @@
     />
     <BottomNav v-if="compact && showsBottomNav(route.name)" />
     <FileDropOverlay />
+    <KeyHints v-if="!compact" />
     <Spotlight
       ref="spotlightRef"
       @launch="(cmd) => activeTerm()?.spawnAgent(cmd)"
@@ -204,6 +205,7 @@ import PetOverlay from "@/components/PetOverlay.vue";
 import WorkspaceConfig from "@/components/WorkspaceConfig.vue";
 import WelcomeScreen from "@/components/WelcomeScreen.vue";
 import ArchiveUndo from "@/components/ArchiveUndo.vue";
+import KeyHints from "@/components/KeyHints.vue";
 import ThreadDetailsCard from "@/components/ThreadDetailsCard.vue";
 import { detailsLaneInset } from "@/lib/threadDetails";
 import Onboarding from "@/components/Onboarding.vue";

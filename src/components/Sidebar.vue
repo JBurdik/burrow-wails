@@ -1,5 +1,5 @@
 <template>
-  <aside class="surface-glow relative isolate [--glow-base:var(--sidebar-bg)] flex w-[var(--sidebar-width,220px)] shrink-0 grow-0 basis-[var(--sidebar-width,220px)] flex-col overflow-hidden border-r border-border bg-[var(--sidebar-bg)] [-webkit-backdrop-filter:var(--blur-panels,none)] [backdrop-filter:var(--blur-panels,none)]">
+  <aside ref="asideEl" class="surface-glow relative isolate [--glow-base:var(--sidebar-bg)] flex w-[var(--sidebar-width,220px)] shrink-0 grow-0 basis-[var(--sidebar-width,220px)] flex-col overflow-hidden border-r border-border bg-[var(--sidebar-bg)] [-webkit-backdrop-filter:var(--blur-panels,none)] [backdrop-filter:var(--blur-panels,none)]">
     <StageBackdrop v-if="!compact" />
     <!-- Top row: new thread + quiet icon actions. The project picker is a
          menu now: the feed below is already grouped by project. -->
@@ -15,7 +15,7 @@
       </button>
       <span v-else class="flex-1" />
       <button class="sb-icon" title="Projects" :class="filterOpen && 'text-foreground'" @click.stop="filterOpen = !filterOpen"><PhFolders :size="15" /></button>
-      <button class="sb-icon" title="Open folder…" @click="pickFolder"><PhFolderPlus :size="15" /></button>
+      <button class="sb-icon" data-keyhint="newProject" title="Open folder…" @click="pickFolder"><PhFolderPlus :size="15" /></button>
       <Teleport to="body">
         <div v-if="filterOpen" class="fixed z-[1000] max-h-[60vh] overflow-y-auto rounded-lg border border-border bg-[var(--bg-dropdown)] p-1 shadow-[0_14px_36px_rgba(0,0,0,0.55)]" :style="filterMenuStyle" @click.stop>
           <button
@@ -196,7 +196,7 @@
         v-for="sec in dockedSections"
         :key="sec.key"
       >
-        <button class="section-header !mx-0 !w-full" @click="toggleShelf(sec.key)">
+        <button class="section-header !mx-0 !w-full" :data-flight-target="sec.key" @click="toggleShelf(sec.key)">
           {{ sec.label }}
           <span class="opacity-60">{{ sec.count }}</span>
           <PhCaretRight :size="9" weight="bold" class="shrink-0 transition-transform" :class="shelfOpen(sec.key) && 'rotate-90'" />
@@ -245,7 +245,7 @@
       </div>
       <!-- Archived: settled + archived threads of every project, newest first. -->
       <div v-if="archiveItems.length">
-        <button class="section-header !mx-0 !w-full" @click="toggleShelf('settled')">
+        <button class="section-header !mx-0 !w-full" data-flight-target="archived" @click="toggleShelf('settled')">
           Archived
           <span class="opacity-60">{{ archiveItems.length }}</span>
           <PhCaretRight :size="9" weight="bold" class="shrink-0 transition-transform" :class="shelfOpen('settled') && 'rotate-90'" />
@@ -323,7 +323,7 @@
 
     <!-- Bottom bar: what the vertical ActivityBar used to hold -->
     <div class="flex shrink-0 items-center gap-0.5 border-t border-border px-1.5 py-1">
-      <button class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:scale-90" title="Settings (⌘,)" @click="ui.openSettings()"><PhGear :size="14" /></button>
+      <button class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:scale-90" data-keyhint="settings" title="Settings (⌘,)" @click="ui.openSettings()"><PhGear :size="14" /></button>
       <button
         class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-hover hover:text-foreground active:scale-90"
         :disabled="!active"
@@ -473,7 +473,7 @@
               v-for="preset in snoozePresets(Date.now())"
               :key="preset.label"
               class="menu-item !pl-7"
-              @click="withMenu((_ws, tab) => chats.snooze(tab!.chatId!, preset.until))"
+              @click="withMenu((ws, tab) => { flyIfOpen(ws.id, tab!, 'snoozed'); chats.snooze(tab!.chatId!, preset.until); })"
             >
               {{ preset.label }}
             </button>
@@ -762,6 +762,7 @@ import { useKeybindingsStore } from "@/stores/keybindings";
 import { childrenOf, activeChatIdFor } from "@/stores/chatTree";
 import { toggleTabSettled } from "@/lib/settledTabs";
 import { archiveNotice, inboxZero } from "@/lib/archiveFlow";
+import { flyToShelf } from "@/lib/archiveFlight";
 import { formatWakeTime, snoozePresets } from "@/lib/snoozePresets";
 import { getProjectSettings } from "@/lib/projectSettings";
 
@@ -1253,6 +1254,7 @@ function toggleSettled(tab: TabSummary, wsId: number) {
   const prev = chat && { settledOverride: chat.settledOverride, settledSince: chat.settledSince };
   // Picked before settling: the row's place in the Inbox is gone after.
   const next = !wasSettled && wasFocused ? nextInboxRow(`${wsId}:${tab.id}`) : null;
+  if (!wasSettled) flyIfOpen(wsId, tab, "archived");
   if (tab.isChat) {
     if (tab.chatId == null) return;
     if (wasSettled) chats.unsettle(tab.chatId);
@@ -1276,6 +1278,20 @@ function toggleSettled(tab: TabSummary, wsId: number) {
     inboxZero.value = true;
     ui.openWelcome();
   }
+}
+
+// Archive flight (uiPrefs.archiveFlight): the open thread's page flies into the
+// heading it went to. Called before the state change, so the page is still there.
+const asideEl = ref<HTMLElement | null>(null);
+function flyIfOpen(wsId: number, tab: TabSummary, shelf: "archived" | "snoozed") {
+  if (!ui.archiveFlight || compact.value) return;
+  if (!(ui.viewingTabs && store.active?.id === wsId && termTabs.activeByWs[wsId] === tab.id)) return;
+  void flyToShelf({
+    title: tab.title,
+    source: document.querySelector(".ide-main"),
+    sidebar: asideEl.value,
+    heading: () => asideEl.value?.querySelector(`[data-flight-target="${shelf}"]`) ?? null,
+  });
 }
 
 // After archiving the open thread: the Inbox row after it (wrapping), else

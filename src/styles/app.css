@@ -417,3 +417,13 @@ body {
 
 /* While a side panel is being resized, iframes must not eat the drag (App.vue startResize). */
 body.panel-resizing iframe { pointer-events: none; }
+
+/* Archive flight (src/lib/archiveFlight.ts): the open thread's page flying into its Sidebar heading. */
+.archive-flight-ghost {
+  position: fixed; z-index: 9999; pointer-events: none; box-sizing: border-box; overflow: hidden;
+  transform-origin: center; padding: 14px 18px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--bg-panel);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  font: 600 15px/1.3 var(--font-sans, inherit); color: var(--text-primary);
+  white-space: nowrap; text-overflow: ellipsis;
+}

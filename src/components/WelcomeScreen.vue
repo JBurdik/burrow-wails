@@ -4,7 +4,7 @@
     <template v-if="target">
       <h1 class="welcome-title">
         What should we build in
-        <button class="welcome-ws" type="button" title="Pick project (⌘⇧O)" @click="ui.openSpotlight({ onPick: pick, current: target.id })">
+        <button class="welcome-ws" type="button" data-keyhint="pickProject" title="Pick project (⌘⇧O)" @click="ui.openSpotlight({ onPick: pick, current: target.id })">
           <img v-if="store.icons[target.parent_id ?? target.id]" class="welcome-ws-icon" :src="store.icons[target.parent_id ?? target.id]" alt="" />
           <PhFolder v-else :size="15" weight="fill" />
           {{ target.worktree_branch || target.name }}
