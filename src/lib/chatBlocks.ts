@@ -20,6 +20,7 @@
 import { Marked, type Tokens } from "marked";
 import { renderOptions } from "@/lib/optionsBlock";
 import { renderActionBlock } from "@/lib/replyActions";
+import { renderDraft } from "@/lib/draftBlock";
 
 const plainMarked = new Marked({ gfm: true });
 
@@ -363,6 +364,7 @@ export function formatAnswers(answers: QuestionAnswer[], notes = ""): string {
 // renderChatMd call. Marked has no per-parse context; a second instance per
 // state would be the alternative.
 let answeredCtx = false;
+let draftsCtx = false;
 
 const chatMarked = new Marked({
   gfm: true,
@@ -373,6 +375,7 @@ const chatMarked = new Marked({
       if (lang === "questions") return renderQuestions(token.text, answeredCtx) ?? false;
       if (lang === "action" && fenceClosed(token.raw)) return renderActionBlock(token.text) ?? false;
       if (lang === "options" && fenceClosed(token.raw)) return renderOptions(token.text, answeredCtx) ?? false;
+      if (lang === "draft" && draftsCtx && fenceClosed(token.raw)) return renderDraft(token.text) ?? false;
       if (lang === "mermaid" && token.text.trim() && fenceClosed(token.raw)) return renderMermaidPlaceholder(token.text);
       if (isHtmlBlock(lang, token.text) && fenceClosed(token.raw)) return renderHtmlBlock(token.text);
       if (SHELL_LANGS.has(lang) && token.text.trim() && fenceClosed(token.raw)) return renderShellBlock(lang, token.text);
@@ -381,8 +384,10 @@ const chatMarked = new Marked({
   },
 });
 
-/** Assistant-message markdown with the rich blocks. `answered`: a later user message exists. */
-export function renderChatMd(text: string, answered = false): string {
+/** Assistant-message markdown with the rich blocks. `answered`: a later user message exists.
+ *  `drafts`: draw ```draft blocks (uiPrefs.draftBlocks experiment), else they stay code. */
+export function renderChatMd(text: string, answered = false, drafts = false): string {
   answeredCtx = answered;
+  draftsCtx = drafts;
   return chatMarked.parse(text) as string;
 }

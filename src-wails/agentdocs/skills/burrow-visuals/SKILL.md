@@ -1,6 +1,6 @@
 ---
 name: burrow-visuals
-description: Show charts, stat tiles, tables, screenshots/images and mermaid diagrams inline in a Burrow chat (```visual / ```mermaid blocks), link an HTML page you wrote as an openable card, ask the user several questions at once as a clickable form with a ```questions block, or offer 2+ looks (images, videos, HTML pages) to compare and pick from with an ```options block. A reply can also carry one-press buttons (```action) that start a sub-agent with your brief or send a message to another chat. Use only inside a Burrow chat (the BURROW_CHAT_ID environment variable is set), when a chart, table or set of numbers says it better than prose, or when you need the user's decisions on two or more questions, or when you aren't sure how something should look.
+description: Show charts, stat tiles, tables, screenshots/images and mermaid diagrams inline in a Burrow chat (```visual / ```mermaid blocks), link an HTML page you wrote as an openable card, ask the user several questions at once as a clickable form with a ```questions block, or offer 2+ looks (images, videos, HTML pages) to compare and pick from with an ```options block. A Slack message or email you drafted for the user goes in a ```draft block. A reply can also carry one-press buttons (```action) that start a sub-agent with your brief or send a message to another chat. Use only inside a Burrow chat (the BURROW_CHAT_ID environment variable is set), when a chart, table or set of numbers says it better than prose, or when you need the user's decisions on two or more questions, or when you aren't sure how something should look.
 ---
 
 # burrow-visuals
@@ -169,3 +169,25 @@ about). Nothing runs until the user presses it, and it runs once.
   had called `spawn` / `chat_send` yourself.
 - The user's next message ends with one `[Pressed: <label>]` line per button
   pressed since; that job is already running, so don't start it again.
+
+## ```draft
+
+A Slack message or an email you wrote for the user to send. The first line is
+JSON, the rest is the message exactly as it should go out:
+
+```draft
+{"kind": "email", "to": "sam@example.com", "subject": "Release notes"}
+Hi Sam,
+
+The notes are at https://example.com/notes.
+
+Mike
+```
+
+- `kind` is `"slack"` or `"email"`; `to` and `subject` are optional (shown for email).
+- Slack: write Slack's own formatting — `*bold*`, `_italic_`, `<https://…|text>`
+  (markdown links work too), `- ` for bullets (drawn as `•`). Every line is kept.
+- Email: plain text; blank lines are kept, URLs and addresses become links.
+- The user gets a Copy button that puts the formatted message on the clipboard.
+  Burrow draws it only when the user has turned drafts on; otherwise it shows
+  as a plain code block, still readable — so never put anything but the message in it.
