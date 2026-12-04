@@ -215,7 +215,7 @@ last end_turn said `nothing` while its own non-side sub-agents are in flight (no
 on !inFlight, Sidebar / threadFeed put it in Working with "Waiting on N", never Inbox / Unread). `noticeDeliveries` holds a
 non-failed completion while the parent hibernates; a failed or blocked one goes at once; the last sibling's delivery
 carries every held one (`batchHeldNotices`, one turn, claimed / unclaimed together). A sub-agent's in-flight flip emits
-`chats-changed` (`noteHibernationChange`). Not checked: git loose ends. iOS: not yet.
+`chats-changed` (`noteHibernationChange`). Not checked: git loose ends.
 
 **Threads already on it** (`chatsamework.go`, threadbear's sameWork): a top-level thread's **first** Claude prompt is
 compared (word overlap, `sameWorkTokens` / `sameWorkScore`, no model) with open top-level threads' title + recap + first

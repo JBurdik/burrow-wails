@@ -88,14 +88,14 @@ the Inbox, shown under Working with "Waiting on N".
 **Where.** `chatsubagentnotice.go` (`noticeDeliveries`: skip held notices of a hibernating
 parent, batch on the last), loose ends (`chat_loose_ends`) for the condition,
 `chatAttentionFor` (hibernating ⇒ not `needs_you`, not settled), Sidebar / tray / phone
-feed / iOS for the Working row text.
+feed for the Working row text.
 
 **Status: built** (`chathibernate.go` + tests). Derived, never stored: `waiting_on` on list_chats rows
 (clients gate it on !inFlight) and the same rule holds notices in `noticeDeliveries`;
 `batchHeldNotices` sends every held completion in one turn; a sub-agent's in-flight change
 emits `chats-changed`. Simplified vs. above: the git loose ends are **not** checked (they're
 still there on wake); the 24 h lapse uses the parent's `last_activity_at`. Desktop Sidebar +
-threadFeed (tray, phone web) done; **iOS native not yet** (it shows the thread as before).
+threadFeed (tray, phone web) done. (The native iOS app was removed in v1.5.0, c08ec71a — the phone is the PWA.)
 
 **Taking it out.** Delete `chathibernate.go`, the hold + batch in `noticeDeliveries`,
 `WaitingOn` / `fillWaitingOn` / `noteHibernationChange`, and `waitingOn` in Sidebar / threadFeed.
