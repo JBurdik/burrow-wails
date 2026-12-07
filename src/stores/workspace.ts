@@ -17,6 +17,8 @@ export interface Workspace {
   is_git?: boolean;
   icon?: string | null;
   sort_order: number;
+  /** On the repo root only; worktrees inherit their parent's (src/lib/projectTags.ts). */
+  tags?: string[];
 }
 
 export const useWorkspaceStore = defineStore("workspace", () => {
@@ -65,6 +67,13 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     const w = workspaces.value.find((x) => x.id === id);
     if (w) w.icon = dataUrl;
     invoke("set_workspace_icon", { id, icon: dataUrl }).catch(() => {});
+  }
+
+  /** Replaces a project's tags (written to the repo root, normalized by Go). */
+  function setTags(id: number, tags: string[]) {
+    const w = workspaces.value.find((x) => x.id === id);
+    if (w) w.tags = tags;
+    invoke("set_workspace_tags", { id, tags }).catch(() => {});
   }
 
   function clearIcon(id: number) {
@@ -261,7 +270,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
 
   return {
     workspaces, active, opened, icons, topLevel, worktreesByParent,
-    load, create, remove, forgetWorktree, rename, open, ensureOpen, close, closeWorkspace, setIcon, clearIcon,
+    load, create, remove, forgetWorktree, rename, open, ensureOpen, close, closeWorkspace, setIcon, setTags, clearIcon,
     createWorktree, renameWorktreeBranch, removeWorktree, reorderTopLevel,
   };
 });

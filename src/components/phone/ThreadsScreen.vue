@@ -6,6 +6,7 @@ import { useUIStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { feedGroups, needsYou, permTarget, useThreadFeed, type FeedRow } from "@/lib/threadFeed";
 import DecisionsList from "@/components/DecisionsList.vue";
+import { allTags, filterRepoIds, loadFilter, saveFilter, tagColor, type ProjectFilter } from "@/lib/projectTags";
 import type { TermStatus } from "@/lib/terminalStatus";
 import PhoneHeader from "./PhoneHeader.vue";
 import { timeAgo } from "./timeAgo";
@@ -19,17 +20,26 @@ const ws = useWorkspaceStore();
 const { rows, now, permsFor, answerPerm } = useThreadFeed();
 
 const FILTER_KEY = "burrow.phone.project";
-const filter = ref<number | null>(Number(localStorage.getItem(FILTER_KEY)) || null);
-watch(filter, (id) => (id ? localStorage.setItem(FILTER_KEY, String(id)) : localStorage.removeItem(FILTER_KEY)));
+const filter = ref<ProjectFilter>(loadFilter(FILTER_KEY));
+watch(filter, (f) => saveFilter(FILTER_KEY, f));
 
 /** Repos that have something on the list, by name; a stale filter shows "All". */
 const projects = computed(() => {
   const ids = new Set(rows.value.map((r) => r.repoId));
   return ws.workspaces.filter((w) => ids.has(w.id)).sort((a, b) => a.name.localeCompare(b.name));
 });
-const activeFilter = computed(() => (projects.value.some((p) => p.id === filter.value) ? filter.value : null));
+/** Tags of those repos — a chip that would show nothing isn't offered. */
+const tags = computed(() => allTags(projects.value));
+const activeFilter = computed<ProjectFilter>(() => {
+  const f = filter.value;
+  if (!f) return null;
+  if ("repo" in f) return projects.value.some((p) => p.id === f.repo) ? f : null;
+  return tags.value.includes(f.tag) ? f : null;
+});
+const repoIds = computed(() => filterRepoIds(activeFilter.value, ws.workspaces));
+const isOn = (f: ProjectFilter) => JSON.stringify(f) === JSON.stringify(activeFilter.value);
 const groups = computed(() => {
-  const shown = activeFilter.value == null ? rows.value : rows.value.filter((r) => r.repoId === activeFilter.value);
+  const shown = repoIds.value ? rows.value.filter((r) => repoIds.value!.has(r.repoId)) : rows.value;
   return feedGroups(shown).filter((g) => g.rows.length);
 });
 
@@ -49,7 +59,7 @@ const dot: Partial<Record<TermStatus, string>> = {
   review: "bg-[var(--blue)]",
   done: "bg-[var(--blue)]",
 };
-const subtitle = (r: FeedRow) => [activeFilter.value == null ? r.workspace : "", r.detail || r.recap].filter(Boolean).join(" · ");
+const subtitle = (r: FeedRow) => [!activeFilter.value || "tag" in activeFilter.value ? r.workspace : "", r.detail || r.recap].filter(Boolean).join(" · ");
 </script>
 
 <template>
@@ -61,9 +71,13 @@ const subtitle = (r: FeedRow) => [activeFilter.value == null ? r.workspace : "",
       </template>
     </PhoneHeader>
 
-    <nav v-if="projects.length > 1" class="project-chips flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-3 py-1.5" aria-label="Project">
+    <nav v-if="projects.length > 1 || tags.length" class="project-chips flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-3 py-1.5" aria-label="Project">
       <button class="chip" :class="activeFilter == null && 'chip--on'" @click="filter = null">All</button>
-      <button v-for="p in projects" :key="p.id" class="chip" :class="activeFilter === p.id && 'chip--on'" @click="filter = p.id">
+      <button v-for="t in tags" :key="'tag:' + t" class="chip" :class="isOn({ tag: t }) && 'chip--on'" @click="filter = { tag: t }">
+        <span class="size-2 rounded-full" :style="{ background: tagColor(t) }" />
+        {{ t }}
+      </button>
+      <button v-for="p in projects" :key="p.id" class="chip" :class="isOn({ repo: p.id }) && 'chip--on'" @click="filter = { repo: p.id }">
         <img v-if="ws.icons[p.id]" :src="ws.icons[p.id]" class="size-4 rounded-[4px] object-cover" alt="" />
         {{ p.name }}
       </button>
@@ -74,7 +88,7 @@ const subtitle = (r: FeedRow) => [activeFilter.value == null ? r.workspace : "",
         No active threads.
         <button class="mt-3 block w-full text-accent" @click="ui.openSpotlight()">Search older threads</button>
       </div>
-      <DecisionsList class="px-2" :repo-id="activeFilter" @open="(s) => router.push(`/ws/${s.workspaceId}?chat=${s.id}`)" />
+      <DecisionsList class="px-2" :repo-ids="repoIds" @open="(s) => router.push(`/ws/${s.workspaceId}?chat=${s.id}`)" />
       <section v-for="g in groups" :key="g.key">
         <h2 class="px-4 pb-0.5 pt-3 text-[12px] font-semibold text-muted-foreground">{{ g.label }}</h2>
         <div v-for="r in g.rows" :key="r.key" class="border-b border-border/60">

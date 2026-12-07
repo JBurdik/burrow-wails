@@ -345,6 +345,8 @@ function splitWebLayout(prefs: Prefs): Prefs {
 
 export const useUIStore = defineStore("ui", () => {
   const settingsOpen = ref(false);
+  /** Project Config dialog's repo id (App.vue owns the one instance); null = closed. */
+  const projectConfigId = ref<number | null>(null);
 
   const loaded = { ...DEFAULT_PREFS };
   const uiFont = ref(loaded.uiFont);
@@ -976,6 +978,7 @@ export const useUIStore = defineStore("ui", () => {
 
   return {
     settingsOpen,
+    projectConfigId,
     settingsSection,
     settingsFocusId,
     uiFont,

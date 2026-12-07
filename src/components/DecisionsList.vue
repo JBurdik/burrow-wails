@@ -36,7 +36,7 @@ import { useWorkspaceStore } from "@/stores/workspace";
 
 /** open(session, subagentId?): the host shows the thread (or that sub-agent). */
 const emit = defineEmits<{ open: [session: ClaudeSession, subagentId?: number] }>();
-const props = defineProps<{ repoId?: number | null }>();
+const props = defineProps<{ repoIds?: ReadonlySet<number> | null }>();
 
 const chats = useClaudeChatsStore();
 const ws = useWorkspaceStore();
@@ -45,7 +45,7 @@ const sending = reactive(new Set<number>());
 const items = computed(() =>
   chats.sessions
     .filter((s) => s.needsYou && s.turnNeeds && !s.archivedAt && s.kind !== "side" && s.status !== "running")
-    .filter((s) => props.repoId == null || repoOf(s.workspaceId) === props.repoId)
+    .filter((s) => !props.repoIds || props.repoIds.has(repoOf(s.workspaceId)))
     .sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0)),
 );
 

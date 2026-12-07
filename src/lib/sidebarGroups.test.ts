@@ -25,13 +25,13 @@ describe("buildActivityRows", () => {
   const open = [repoA, wtA1, repoB];
 
   it("flattens every open workspace's tabs, newest first", () => {
-    const { live, settledChats } = buildActivityRows({ openedWorkspaces: open, tabsByWs, activityAt, filterProjectId: null });
+    const { live, settledChats } = buildActivityRows({ openedWorkspaces: open, tabsByWs, activityAt, filterRepoIds: null });
     expect(live.map((r) => r.tab.id)).toEqual([101, 200, 100, 300]);
     expect(settledChats).toEqual([]);
   });
 
   it("filters by repo, keeping that repo's worktree rows", () => {
-    const { live } = buildActivityRows({ openedWorkspaces: open, tabsByWs, activityAt, filterProjectId: 1 });
+    const { live } = buildActivityRows({ openedWorkspaces: open, tabsByWs, activityAt, filterRepoIds: new Set([1]) });
     expect(live.map((r) => r.tab.id)).toEqual([101, 200, 100]);
   });
 
@@ -39,7 +39,7 @@ describe("buildActivityRows", () => {
     const { live } = buildActivityRows({
       openedWorkspaces: [repoB],
       tabsByWs: { 2: [mkTab(300, "b1"), mkTab(301, "b2")] },
-      activityAt: () => 0, filterProjectId: null,
+      activityAt: () => 0, filterRepoIds: null,
     });
     expect(live.map((r) => r.tab.id)).toEqual([301, 300]);
   });
@@ -48,7 +48,7 @@ describe("buildActivityRows", () => {
     const { live, settledChats } = buildActivityRows({
       openedWorkspaces: [repoA],
       tabsByWs: { 1: [mkTab(100, "a1"), mkTab(101, "a2", { isChat: true, settled: true })] },
-      activityAt, filterProjectId: null,
+      activityAt, filterRepoIds: null,
     });
     expect(live.map((r) => r.tab.id)).toEqual([100]);
     expect(settledChats.map((r) => r.tab.id)).toEqual([101]);
@@ -67,7 +67,7 @@ describe("buildActivityRows pinning", () => {
       openedWorkspaces: [repoA],
       tabsByWs: { 1: tabs },
       activityAt: (_ws, tab) => stamps[tab.id] ?? 0,
-      filterProjectId: null,
+      filterRepoIds: null,
       isPinned: (tab) => tab.chatId != null && pins.includes(tab.chatId),
     });
 
@@ -88,7 +88,7 @@ describe("buildActivityRows pinning", () => {
       openedWorkspaces: [repoA],
       tabsByWs: { 1: [tabs[0], { ...tabs[1], settled: true }, { ...tabs[2], settled: true }] },
       activityAt: (_ws, tab) => stamps[tab.id] ?? 0,
-      filterProjectId: null,
+      filterRepoIds: null,
       isPinned: (tab) => tab.chatId === 3,
     });
     expect(live.map((r) => r.tab.id)).toEqual([100]);

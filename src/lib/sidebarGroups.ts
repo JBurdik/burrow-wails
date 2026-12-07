@@ -17,8 +17,8 @@ export interface ActivityInput {
   openedWorkspaces: Workspace[];
   tabsByWs: Record<number, TabSummary[]>;
   activityAt: (wsId: number, tab: TabSummary) => number;
-  /** repo id to restrict to, or null for all */
-  filterProjectId: number | null;
+  /** repo ids to restrict to (a project or a tag filter), or null for all */
+  filterRepoIds: ReadonlySet<number> | null;
   /** pinned rows float to the top of their own section; optional so callers
    *  that don't care about pins (tests, future surfaces) can omit it. */
   isPinned?: (tab: TabSummary) => boolean;
@@ -44,7 +44,7 @@ export function buildActivityRows(
 
   for (const ws of input.openedWorkspaces) {
     const repoId = ws.parent_id ?? ws.id;
-    if (input.filterProjectId != null && repoId !== input.filterProjectId) continue;
+    if (input.filterRepoIds && !input.filterRepoIds.has(repoId)) continue;
     for (const tab of input.tabsByWs[ws.id] || []) {
       const row: ActivityRow = { ws, tab, ts: input.activityAt(ws.id, tab) };
       if (tab.settled) settledChats.push(row);

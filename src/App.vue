@@ -71,7 +71,7 @@
           :kind="details.kind"
           :chat-id="details.chatId"
           @close="closeDetails"
-          @open-config="showProjectConfig = true"
+          @open-config="openActiveProjectConfig"
           @open-pr="(n, url) => { ui.rightPanelVisible = true; rightPanelRef?.openPullRequest(n, url, details!.workspace.id); }"
         />
         </Transition>
@@ -95,14 +95,15 @@
         :is-git="displayWs?.is_git !== false"
         @open-panel="ui.rightPanelVisible = true"
         @close-panel="ui.rightPanelVisible = false"
-        @open-project-config="showProjectConfig = true"
+        @open-project-config="openActiveProjectConfig"
         @pop-out="popOutRightPanel"
       />
     </div>
     <WorkspaceConfig
-      v-if="showProjectConfig && ws.active"
-      :workspace-id="ws.active.parent_id ?? ws.active.id"
-      @close="showProjectConfig = false"
+      v-if="ui.projectConfigId != null"
+      :key="ui.projectConfigId"
+      :workspace-id="ui.projectConfigId"
+      @close="ui.projectConfigId = null"
     />
     <BottomNav v-if="compact && showsBottomNav(route.name)" />
     <FileDropOverlay />
@@ -111,7 +112,7 @@
       ref="spotlightRef"
       @launch="(cmd) => activeTerm()?.spawnAgent(cmd)"
       @new-terminal="activeTerm()?.addTab()"
-      @open-project-config="showProjectConfig = true"
+      @open-project-config="openActiveProjectConfig"
       @open-browser="activeTerm()?.openBrowserTab()"
       @repaint="activeTerm()?.repaintAll()"
       @split-terminal="activeTerm()?.splitPane('h')"
@@ -252,7 +253,9 @@ let resizing: 'left' | 'right' | null = null;
 let resizeStartX = 0;
 let resizeStartWidth = 0;
 
-const showProjectConfig = ref(false);
+function openActiveProjectConfig() {
+  if (ws.active) ui.projectConfigId = ws.active.parent_id ?? ws.active.id;
+}
 const rightPanelRef = useTemplateRef<InstanceType<typeof RightPanel>>("rightPanelRef");
 
 const ws = useWorkspaceStore();

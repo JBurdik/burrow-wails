@@ -46,6 +46,12 @@
         </div>
 
         <div class="flex flex-col gap-1.5">
+          <span class="text-[11px] font-semibold text-secondary-foreground">Tags</span>
+          <p class="m-0 text-[11px] text-muted-foreground">Filter the sidebar and the phone's Threads by tag. Worktrees share their repo's tags; a colour applies to the tag everywhere.</p>
+          <ProjectTagsEditor :ws-id="workspaceId" />
+        </div>
+
+        <div class="flex flex-col gap-1.5">
           <span class="text-[11px] font-semibold text-secondary-foreground">Composer default</span>
           <p class="m-0 text-[11px] text-muted-foreground">Which agent and model a new thread in this project starts on. Empty = the app-wide default.</p>
           <div class="flex gap-2">
@@ -168,6 +174,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { pickDir, pickFile } from '@/lib/pickPath'
+import ProjectTagsEditor from '@/components/ProjectTagsEditor.vue'
 import { PhX, PhPlus, PhTrash, PhFolder } from '@phosphor-icons/vue'
 import { useScriptsStore, type ProjectSettings } from '@/stores/scripts'
 import { useWorkspaceStore } from '@/stores/workspace'

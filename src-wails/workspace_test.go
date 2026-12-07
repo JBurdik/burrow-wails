@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func newWorkspaceApp(t *testing.T) *App {
 	t.Helper()
@@ -119,5 +122,49 @@ func TestAFailedMutationDoesNotEmit(t *testing.T) {
 	}
 	if len(events) != 0 {
 		t.Fatalf("no-op RenameWorkspace: want 0 emits, got %d", len(events))
+	}
+}
+
+func TestSetWorkspaceTagsWritesRepoRoot(t *testing.T) {
+	a := newWorkspaceApp(t)
+	t.Cleanup(busReset)
+	busReset()
+	repo, err := a.CreateWorkspace("repo", "/tmp/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt, err := a.CreateWorkspace("wt", "/tmp/repo-wt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.db.Exec(`UPDATE workspaces SET parent_id = ? WHERE id = ?`, repo.ID, wt.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A worktree id tags its repo; names are normalized and deduped.
+	if err := a.SetWorkspaceTags(wt.ID, []string{" Work ", "work", "", "a-very-long-tag-name-over-24-chars"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := a.ListWorkspaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int64][]string{}
+	for _, w := range list {
+		got[w.ID] = w.Tags
+	}
+	if want := "work,a-very-long-tag-name-ove"; strings.Join(got[repo.ID], ",") != want {
+		t.Fatalf("repo tags = %v, want %s", got[repo.ID], want)
+	}
+	if len(got[wt.ID]) != 0 {
+		t.Fatalf("worktree row should carry no tags, got %v", got[wt.ID])
+	}
+	// Clearing stores NULL, not "[]".
+	if err := a.SetWorkspaceTags(repo.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	var raw *string
+	_ = a.db.QueryRow(`SELECT tags FROM workspaces WHERE id = ?`, repo.ID).Scan(&raw)
+	if raw != nil {
+		t.Fatalf("cleared tags = %q, want NULL", *raw)
 	}
 }

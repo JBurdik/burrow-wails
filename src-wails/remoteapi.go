@@ -251,6 +251,7 @@ var remoteAllowed = map[string]remoteCmd{
 	"touch_workspace":     {Method: "TouchWorkspace", Args: []string{"id"}, Scope: scopeOrchOperate},
 	"set_workspace_icon":  {Method: "SetWorkspaceIcon", Args: []string{"id", "icon"}, Scope: scopeOrchOperate},
 	"set_workspace_order": {Method: "SetWorkspaceOrder", Args: []string{"ids"}, Scope: scopeOrchOperate},
+	"set_workspace_tags":  {Method: "SetWorkspaceTags", Args: []string{"id", "tags"}, Scope: scopeOrchOperate},
 	"list_terminal_tabs":  {Method: "ListTerminalTabs", Args: []string{"workspaceId"}, Scope: scopeOrchRead},
 	"save_terminal_tabs":  {Method: "SaveTerminalTabs", Args: []string{"workspaceId", "tabs"}, Scope: scopeOrchOperate},
 
