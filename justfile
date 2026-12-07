@@ -19,7 +19,9 @@ profile := "BURROW_NOTARY"
 # same string — a name-lookup/encoding mismatch inside the Security framework
 # that shows up on some keychains when the name has non-ASCII characters.
 # Signing by the certificate's SHA-1 hash sidesteps the name lookup entirely.
-sign_id := `security find-identity -v -p codesigning | grep "Developer ID Application" | grep "$APPLE_TEAM_ID" | head -1 | awk '{print $2}'`
+# Team id spelled out: just 1.58 evaluates backticks without the exports
+# above, so "$APPLE_TEAM_ID" was unbound and sign_id came out empty.
+sign_id := `security find-identity -v -p codesigning | grep "Developer ID Application" | grep "9QY36KZ8JP" | head -1 | awk '{print $2}'`
 # The local beta is signed with a personal Apple Development identity: enough
 # for macOS to grant notifications / login items (an ad-hoc bundle is refused
 # outright), no notarization. BURROW_BETA_SIGN overrides (a SHA-1 or a name).

@@ -80,11 +80,58 @@
   <h1>Burrow — Changelog</h1>
   <div class="tagline">Historie verzí v češtině. Co se změnilo a proč.</div>
 
+<!-- v1.6.0 -->
+<div class="release">
+  <div class="release-header">
+    <span class="version">v1.6.0</span>
+    <span class="tag tag-latest">nejnovější</span>
+    <span class="date">prosinec 2026</span>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Tagy projektů</div>
+    <ul>
+      <li><strong>Tagy na projektech</strong> — projekt dostane libovolné tagy (malá písmena, ≤ 24 znaků); worktree i thready je dědí z repa. Uložené v SQLite (<code>workspaces.tags</code>, <code>set_workspace_tags</code>), takže je vidí i telefon.</li>
+      <li><strong>Filtr podle tagu</strong> — menu Projects v Sidebaru má sekci Tags; vždy platí jeden filtr (projekt, nebo tag), zúží Inbox, Working, Pinned i Archived a pamatuje se po restartu. Na telefonu jsou tagy čipy v řadě s projekty, Decisions se filtrují stejně.</li>
+      <li><strong>Úprava přímo z kontextového menu</strong> — pravý klik na projekt (i na thread nebo worktree) upraví tagy na místě a klik na tečku změní barvu: 16 předvoleb nebo vlastní hex. Barva patří tagu globálně (<code>tagColors</code> v <code>config.json</code>). U hlavičky projektu jsou až 3 barevné tečky.</li>
+      <li><strong>Project settings z kontextového menu</strong> — Project Config jde otevřít pro kterýkoli projekt, ne jen aktivní; má nový řádek Tags.</li>
+    </ul>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Vzhled</div>
+    <ul>
+      <li><strong>Vánoční téma</strong> — Christmas (tmavé) a Christmas Light s animovaným sněžením ve vrstvách, závějí, girlandou světýlek, rozsvíceným stromkem a sněhulákem.</li>
+      <li><strong>Animované pozadí už není oříznuté dole</strong> — rozměry se počítají v layout px pod CSS zoomem <code>#app</code>, backing store se zoomem škáluje.</li>
+    </ul>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Experimenty (Nastavení → General, výchozí vypnuto)</div>
+    <ul>
+      <li><strong>Card reviewer</strong> — v Claude chatu na <code>acceptEdits</code> posoudí žádost o nástroj model bez nástrojů proti zadání chatu; „allow“ odpoví CLI rovnou z Go, cokoli jiného pustí kartu k tobě i s důvodem.</li>
+      <li><strong>Hibernace</strong> — hotový thread, který čeká už jen na své sub-agenty, je ve Working jako „Waiting on N“ místo v Inboxu; výsledky se mu pošlou najednou, až skončí poslední (selhání nebo blokace ho vzbudí hned).</li>
+      <li><strong>Selection bar</strong> — nad označeným textem v odpovědi plovoucí Copy / Quote / Explain; Copy dává do schránky HTML i markdown.</li>
+      <li><strong>Draft bloky</strong> — <code>```draft</code> s hlavičkou <code>{"kind":"slack"|"email"}</code> se vykreslí jako karta ve tvaru, jak zpráva odejde, s bohatým Copy.</li>
+      <li><strong>Nápověda ⌘ a let do archivu</strong> — podržený ⌘ ukáže u tlačítek jejich zkratky; archivace nebo snooze threadu na obrazovce „odletí“ do sekce Archived / Snoozed.</li>
+    </ul>
+  </div>
+
+  <div class="section fix">
+    <div class="section-label">Opravy</div>
+    <ul>
+      <li><strong>Project Config nešel v devu zavřít</strong> — <code>SelectItem</code> z reka-ui hází na volbu s <code>value: ""</code> („Default …“) a Vue v devu chybu propustí dál, takže mount skončil dřív, než se připojily handlery (×, Esc, klik vedle). <code>Select.vue</code> teď prázdnou hodnotu převádí přes zástupnou.</li>
+      <li><strong>Prázdná podpisová identita v <code>just</code></strong> — just 1.58 vyhodnocuje backticky bez exportů, <code>$APPLE_TEAM_ID</code> byl nedefinovaný a <code>sign_id</code> vyšel prázdný. ID týmu je v justfile napsané přímo. Nově i <code>Taskfile.yml</code> se stejnými recepty pro go-task.</li>
+    </ul>
+  </div>
+</div>
+
+<hr class="divider" />
+
 <!-- v1.5.1 -->
 <div class="release">
   <div class="release-header">
     <span class="version">v1.5.1</span>
-    <span class="tag tag-latest">nejnovější</span>
     <span class="date">prosinec 2026</span>
   </div>
 
