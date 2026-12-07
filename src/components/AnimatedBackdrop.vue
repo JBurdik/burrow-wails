@@ -223,12 +223,289 @@ function embersKind(): Kind {
   };
 }
 
+// Christmas: snow in depth layers drifting on a slow wind, a few soft bokeh
+// flakes, a string of twinkling lights sagging along the top edge, a snowdrift
+// along the bottom that flakes land in, and a lit Christmas tree planted in it
+// in the bottom-right corner, with a waving snowman beside it.
+function snowKind(): Kind {
+  let flakes: { x: number; y: number; z: number; r: number; p: number }[] = [];
+  const spawn = (y = -10) => {
+    const z = Math.random(); // depth: 1 = near, big, fast
+    return { x: rand(0, w), y, z, r: Math.random() < 0.04 ? rand(4, 8) : 0.6 + z * 2, p: rand(0, Math.PI * 2) };
+  };
+  const BULBS = ["#FF4D4D", "#3DDC84", "#FFD24D", "#4DA6FF", "#FF7AE0"];
+  const SPAN = 170; // one garland swag
+  const SAG = 16;
+  const BULB_GAP = 34;
+  const garlandY = (x: number) => 4 + SAG * Math.sin((Math.PI * (x % SPAN)) / SPAN);
+  let tick = 0;
+  // Snowdrift top edge, sampled every DRIFT_STEP px: a few slow sines = rolling hills.
+  const DRIFT_STEP = 4;
+  let drift: number[] = [];
+  const driftAt = (x: number) => drift[Math.max(0, Math.min(drift.length - 1, Math.round(x / DRIFT_STEP)))] ?? h;
+  function buildDrift() {
+    drift = Array.from({ length: Math.ceil(w / DRIFT_STEP) + 2 }, (_, i) => {
+      const x = i * DRIFT_STEP;
+      return h - h * (0.085 + 0.022 * Math.sin(x / 170 + 1) + 0.014 * Math.sin(x / 67 + 2) + 0.006 * Math.sin(x / 23));
+    });
+  }
+  function drawDrift(c: CanvasRenderingContext2D) {
+    const top = Math.min(...drift);
+    const g = c.createLinearGradient(0, top, 0, h);
+    g.addColorStop(0, props.color);
+    g.addColorStop(1, withAlpha(props.color, 0.55));
+    c.beginPath();
+    c.moveTo(0, h);
+    drift.forEach((y, i) => c.lineTo(i * DRIFT_STEP, y));
+    c.lineTo(w, h);
+    c.closePath();
+    c.fillStyle = g;
+    c.globalAlpha = 0.8; // dense enough to bury the tree trunk and snowman; surfaces dim it anyway
+    c.fill();
+    // bright crest
+    c.beginPath();
+    drift.forEach((y, i) => (i ? c.lineTo(i * DRIFT_STEP, y) : c.moveTo(0, y)));
+    c.strokeStyle = "#FFFFFF";
+    c.lineWidth = 1.5;
+    c.shadowColor = "#FFFFFF";
+    c.shadowBlur = 8;
+    c.globalAlpha = 0.6;
+    c.stroke();
+    c.shadowBlur = 0;
+  }
+
+  // Tree geometry, rebuilt on resize: tiers (tip, bottom, half width), the
+  // light strings draped across them, trunk and star.
+  let tree: {
+    cx: number; top: number; base: number; H: number; W: number;
+    tiers: { tip: number; bot: number; hw: number }[];
+    strings: { x: number; y: number }[][];
+  } | null = null;
+  function buildTree() {
+    const H = Math.min(260, h * 0.34);
+    const W = H * 0.64;
+    const cx = w - W / 2 - 48;
+    const base = driftAt(cx) + 10; // trunk foot buried in the drift
+    const top = base - H;
+    const tiers = [0, 1, 2].map((k) => ({ tip: top + H * (0.05 + k * 0.2), bot: top + H * (0.36 + k * 0.24), hw: (W / 2) * (0.5 + 0.25 * k) }));
+    const strings: { x: number; y: number }[][] = [];
+    for (const t of tiers) {
+      for (const f of [0.5, 0.92]) {
+        const y = t.tip + (t.bot - t.tip) * f;
+        const hw = t.hw * f * 0.92;
+        const n = Math.max(3, Math.round((2 * hw) / 13));
+        strings.push(Array.from({ length: n + 1 }, (_, i) => {
+          const u = i / n;
+          return { x: cx - hw + 2 * hw * u, y: y + Math.sin(Math.PI * u) * 5 }; // droops in the middle
+        }));
+      }
+    }
+    tree = { cx, top, base, H, W, tiers, strings };
+  }
+
+  // Snowman left of the tree, bottom ball sunk into the drift (drawn before it).
+  function drawSnowman(c: CanvasRenderingContext2D) {
+    if (!tree) return;
+    const S = tree.H * 0.11; // bottom ball radius
+    const x = tree.cx - tree.W * 0.5 - S * 2.6;
+    const r = [S, S * 0.72, S * 0.5];
+    const y0 = driftAt(x) + S * 0.35;
+    const ys = [y0 - r[0], y0 - 2 * r[0] - r[1] * 0.85, y0 - 2 * r[0] - r[1] * 1.7 - r[2] * 0.85];
+    // stick arms (behind the body); the right one waves
+    c.strokeStyle = "#6B4A2E";
+    c.lineWidth = 2;
+    c.lineCap = "round";
+    c.globalAlpha = 0.9;
+    // angle up from horizontal, outward
+    for (const [dir, ang] of [[-1, 0.3], [1, 0.75 + Math.sin(tick * 0.06) * 0.3]]) {
+      const ax = x + dir * r[1] * 0.8, ay = ys[1] - r[1] * 0.2;
+      const ex = ax + dir * Math.cos(ang) * S * 1.2, ey = ay - Math.sin(ang) * S * 1.2;
+      c.beginPath();
+      c.moveTo(ax, ay);
+      c.lineTo(ex, ey);
+      c.lineTo(ex + dir * S * 0.25, ey - S * 0.25); // twig fingers
+      c.moveTo(ex, ey);
+      c.lineTo(ex + dir * S * 0.3, ey + S * 0.05);
+      c.stroke();
+    }
+    // three balls, lit from the top left
+    for (let i = 0; i < 3; i++) {
+      const g = c.createRadialGradient(x - r[i] * 0.4, ys[i] - r[i] * 0.4, r[i] * 0.1, x, ys[i], r[i]);
+      g.addColorStop(0, "#FFFFFF");
+      g.addColorStop(1, "#B9C8D8");
+      c.fillStyle = g;
+      c.globalAlpha = 0.92;
+      c.beginPath();
+      c.arc(x, ys[i], r[i], 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+    // coal buttons + eyes
+    c.fillStyle = "#1C1C1C";
+    for (const k of [-0.35, 0.1, 0.55]) { c.beginPath(); c.arc(x, ys[1] + k * r[1], S * 0.07, 0, Math.PI * 2); c.fill(); }
+    for (const d of [-1, 1]) { c.beginPath(); c.arc(x + d * r[2] * 0.35, ys[2] - r[2] * 0.15, S * 0.065, 0, Math.PI * 2); c.fill(); }
+    // carrot nose
+    c.fillStyle = "#F28C28";
+    c.beginPath();
+    c.moveTo(x, ys[2] - S * 0.04);
+    c.lineTo(x + S * 0.55, ys[2] + S * 0.06);
+    c.lineTo(x, ys[2] + S * 0.12);
+    c.closePath();
+    c.fill();
+    // red scarf at the neck, its tail fluttering
+    const ny = ys[2] + r[2] * 0.85;
+    c.fillStyle = "#D63A3F";
+    c.beginPath();
+    c.ellipse(x, ny, r[2] * 1.05, S * 0.13, 0, 0, Math.PI * 2);
+    c.fill();
+    c.save();
+    c.translate(x - r[2] * 0.5, ny);
+    c.rotate(0.25 + Math.sin(tick * 0.08) * 0.12);
+    c.fillRect(-S * 0.1, 0, S * 0.2, S * 0.6);
+    c.restore();
+    // top hat
+    const hy = ys[2] - r[2] * 0.75;
+    c.fillStyle = "#1A1A1F";
+    c.fillRect(x - r[2] * 0.95, hy - S * 0.08, r[2] * 1.9, S * 0.12); // brim
+    c.fillRect(x - r[2] * 0.6, hy - S * 0.7, r[2] * 1.2, S * 0.64);  // crown
+    c.fillStyle = "#D63A3F";
+    c.fillRect(x - r[2] * 0.6, hy - S * 0.2, r[2] * 1.2, S * 0.1);   // band
+  }
+
+  function star(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rr = i % 2 ? r * 0.45 : r;
+      c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    c.closePath();
+    c.fill();
+  }
+
+  function drawTree(c: CanvasRenderingContext2D) {
+    if (!tree) return;
+    const { cx, top, base, H, W, tiers, strings } = tree;
+    // warm glow the lights throw around the tree
+    const glow = c.createRadialGradient(cx, base - H * 0.45, 0, cx, base - H * 0.45, H * 0.8);
+    glow.addColorStop(0, "rgba(255,200,110,0.16)");
+    glow.addColorStop(1, "rgba(255,200,110,0)");
+    c.globalAlpha = 0.85 + 0.15 * Math.sin(tick * 0.03);
+    c.fillStyle = glow;
+    c.fillRect(cx - H, base - H * 1.3, H * 2, H * 1.4);
+    // trunk (its foot is hidden by the drift, drawn later)
+    c.globalAlpha = 0.9;
+    c.fillStyle = "#4A2F1C";
+    c.fillRect(cx - W * 0.06, tiers[2].bot - 4, W * 0.12, base - tiers[2].bot + 2);
+    // tiers, bottom first so each upper one overlaps the one below
+    const g = c.createLinearGradient(cx - W / 2, 0, cx + W / 2, 0);
+    g.addColorStop(0, "#2A7A4E");
+    g.addColorStop(1, "#123D27");
+    c.fillStyle = g;
+    c.globalAlpha = 0.95;
+    for (let k = tiers.length - 1; k >= 0; k--) {
+      const t = tiers[k];
+      c.beginPath();
+      c.moveTo(cx, t.tip);
+      c.lineTo(cx + t.hw, t.bot);
+      c.quadraticCurveTo(cx, t.bot + H * 0.05, cx - t.hw, t.bot);
+      c.closePath();
+      c.fill();
+    }
+    // light strings: a thin wire, then bulbs twinkling out of phase
+    c.strokeStyle = "rgba(255,220,150,0.25)";
+    c.lineWidth = 0.8;
+    let n = 0;
+    for (const s of strings) {
+      c.globalAlpha = 1;
+      c.beginPath();
+      s.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+      c.stroke();
+      for (const p of s) {
+        const on = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(tick * 0.07 + n * 2.7));
+        c.fillStyle = BULBS[n++ % BULBS.length];
+        c.globalAlpha = on * 0.3;
+        c.beginPath();
+        c.arc(p.x, p.y, 5.5, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 0.45 + on * 0.55;
+        c.beginPath();
+        c.arc(p.x, p.y, 2, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    // star on top, gently pulsing
+    c.fillStyle = "#FFD24D";
+    c.shadowColor = "#FFD24D";
+    c.shadowBlur = 14 + 8 * Math.sin(tick * 0.05);
+    c.globalAlpha = 1;
+    star(c, cx, top + H * 0.03, H * 0.06);
+    c.shadowBlur = 0;
+  }
+
+  return {
+    fps: 30,
+    init() {
+      buildDrift();
+      flakes = Array.from({ length: Math.round((w * h) / 7000) }, () => spawn(rand(0, h * 0.9)));
+      buildTree();
+    },
+    step(c) {
+      c.clearRect(0, 0, w, h);
+      tick++;
+      drawTree(c); // behind the snow, so flakes fall in front of it
+      drawSnowman(c);
+      const wind = Math.sin(tick / 300) * 0.5 + Math.sin(tick / 77) * 0.15;
+      c.fillStyle = props.color;
+      c.shadowColor = props.color;
+      flakes.forEach((f, i) => {
+        f.y += 0.25 + f.z * 0.9;
+        f.p += 0.02 + f.z * 0.02;
+        f.x += wind * (0.4 + f.z) + Math.sin(f.p) * 0.35;
+        if (f.x < -10) f.x = w + 10;
+        else if (f.x > w + 10) f.x = -10;
+        if (f.y > driftAt(f.x) + f.r) { flakes[i] = spawn(); return; } // landed in the drift
+        const big = f.r > 3.5; // bokeh: out-of-focus blob, close to the lens
+        c.shadowBlur = big ? 14 : 0;
+        c.globalAlpha = big ? 0.14 : 0.25 + 0.6 * f.z;
+        c.beginPath();
+        c.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        c.fill();
+      });
+      c.shadowBlur = 0;
+      drawDrift(c);
+      // garland: wire, then bulbs that twinkle out of phase
+      c.globalAlpha = 0.35;
+      c.strokeStyle = "#2F5A3A";
+      c.lineWidth = 1.2;
+      c.beginPath();
+      for (let x = 0; x <= w; x += 4) x === 0 ? c.moveTo(x, garlandY(x)) : c.lineTo(x, garlandY(x));
+      c.stroke();
+      for (let i = 0, x = BULB_GAP / 2; x < w; i++, x += BULB_GAP) {
+        const on = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(tick * 0.06 + i * 2.3));
+        const y = garlandY(x) + 4;
+        c.fillStyle = BULBS[i % BULBS.length];
+        c.globalAlpha = on * 0.22; // halo
+        c.beginPath();
+        c.arc(x, y, 7, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 0.4 + on * 0.6; // bulb
+        c.beginPath();
+        c.ellipse(x, y, 2.4, 3.4, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    },
+  };
+}
+
 const KINDS: Record<AnimatedKind, () => Kind> = {
   matrix: matrixKind,
   stars: starsKind,
   bubbles: bubblesKind,
   rockets: rocketsKind,
   embers: embersKind,
+  snow: snowKind,
 };
 const kind = KINDS[props.kind]();
 
@@ -312,11 +589,12 @@ function initGL() {
   gl.uniform3f(glU.col, ((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
-function resizeGL(dpr: number) {
+function resizeGL(px: number) {
   const c = glCanvas.value;
   if (!c || !gl || !glU) return;
-  c.width = Math.floor(w * dpr * GL_SCALE);
-  c.height = Math.floor(h * dpr * GL_SCALE);
+  if (!props.contained) { c.style.width = `${w}px`; c.style.height = `${h}px`; }
+  c.width = Math.floor(w * px * GL_SCALE);
+  c.height = Math.floor(h * px * GL_SCALE);
   gl.viewport(0, 0, c.width, c.height);
   gl.uniform2f(glU.res, c.width, c.height);
 }
@@ -331,16 +609,23 @@ function drawGL(t: number) {
 function resize() {
   const c = canvas.value;
   if (!c) return;
-  const box = props.contained ? c.parentElement!.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight };
+  // #app carries a CSS `zoom` (ui.ts applyAppScale: UI scale × font size), which
+  // magnifies a 100vw/100vh box past the window's right and bottom edges — the
+  // bottom ~20 % (snowdrift, flames) was cut off. So size in layout px =
+  // window / zoom, and render the backing store at dpr × zoom to stay crisp.
+  // ponytail: zoom is read on resize only; a font-size change mid-session keeps the old size until the next resize / theme switch.
+  const z = props.contained ? 1 : parseFloat(getComputedStyle(document.getElementById("app") ?? document.body).zoom) || 1;
+  const box = props.contained ? c.parentElement!.getBoundingClientRect() : { width: window.innerWidth / z, height: window.innerHeight / z };
   w = box.width;
   h = box.height;
-  const dpr = window.devicePixelRatio || 1;
-  c.width = Math.floor(w * dpr);
-  c.height = Math.floor(h * dpr);
+  if (!props.contained) { c.style.width = `${w}px`; c.style.height = `${h}px`; }
+  const px = (window.devicePixelRatio || 1) * z;
+  c.width = Math.floor(w * px);
+  c.height = Math.floor(h * px);
   ctx = c.getContext("2d");
-  ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx?.setTransform(px, 0, 0, px, 0, 0);
   kind.init();
-  resizeGL(dpr);
+  resizeGL(px);
 }
 
 function loop(t: number) {
