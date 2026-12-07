@@ -1,0 +1,481 @@
+# Burrow (Go + Wails v3) — go-task port of the justfile (brew install go-task).
+# `task` with no args lists tasks. Keep in sync with the justfile: same tasks, same steps.
+#
+# Arguments (just's recipe params) are Task vars or CLI args:
+#   task bump -- minor            task release -- minor
+#   task brew-cask VER=1.2.3      task notary-creds PASSWORD='xxxx-xxxx-xxxx-xxxx'
+#   task probe-chat -- 42 --suffix dev
+#   NOTES='- fix' task pack
+#
+# Multi-line recipes run in real bash (a quoted heredoc): Task's built-in shell
+# is not bash, and these scripts lean on trap / <<< / pipefail.
+# Release steps call `task <name>` as a new process, not `task:` — a fresh
+# process re-reads VERSION after the bump (DMG's name depends on it).
+
+version: "3"
+
+vars:
+  # Apple notarization identity (NOT secret — the app-specific password lives in
+  # the login Keychain item BURROW_NOTARY_PWD, never here).
+  APPLE_ID: bc.jakubgal@email.cz
+  APPLE_TEAM_ID: 9QY36KZ8JP
+  PROFILE: BURROW_NOTARY
+  # Sign by the certificate's SHA-1: name lookup fails on some keychains when the
+  # name has non-ASCII characters (see the justfile).
+  SIGN_ID:
+    sh: |
+      security find-identity -v -p codesigning | grep "Developer ID Application" | grep "{{.APPLE_TEAM_ID}}" | head -1 | awk '{print $2}'
+  # Local beta: personal Apple Development identity; BURROW_BETA_SIGN overrides.
+  BETA_SIGN_ID:
+    sh: |
+      echo "${BURROW_BETA_SIGN:-$(security find-identity -v -p codesigning | grep "Apple Development: jiri.burdych@icloud.com" | head -1 | awk '{print $2}')}"
+  # Must match updateRepo in src-wails/updater.go.
+  REPO: JBurdik/burrow-wails
+  # Single source of truth: src-wails/build/config.yml `info.version`.
+  VERSION:
+    sh: |
+      sed -n 's/^  version: "\(.*\)".*/\1/p' src-wails/build/config.yml 2>/dev/null || echo 0.0.0
+  APP: src-wails/build/bin/Burrow.app
+  TARBALL: src-wails/build/bin/Burrow.app.tar.gz
+  DMG: src-wails/build/bin/Burrow_{{.VERSION}}_aarch64.dmg
+  # Native iOS shell (src-ios/). Override: task ios IOS_DEVICE=<udid>
+  IOS_IDENTITY: DF4CCBA4F69D30AC9FB6A092DB5AB32217DEFDF7
+  IOS_PROFILE:
+    sh: echo "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/676ff5a2-9942-40d8-95ed-5dcfbdb5f1d4.mobileprovision"
+  IOS_DEVICE: 00008140-000E253124A2201C
+
+env:
+  # `wails3` lives in GOBIN, which a non-login shell (an agent, a hook) lacks.
+  PATH:
+    sh: echo "$HOME/go/bin:$PATH"
+  APPLE_ID: "{{.APPLE_ID}}"
+  APPLE_TEAM_ID: "{{.APPLE_TEAM_ID}}"
+
+tasks:
+  default:
+    desc: List tasks
+    silent: true
+    cmds:
+      - task --list
+
+  version:
+    desc: Print the current version
+    silent: true
+    cmds:
+      - echo "{{.VERSION}}"
+
+  where:
+    desc: Show where the built artifacts are
+    silent: true
+    cmds:
+      - 'echo "app: {{.APP}}"'
+      - 'echo "dmg: {{.DMG}}"'
+      - 'echo "tar: {{.TARBALL}}"'
+
+  # ── dev ─────────────────────────────────────────────────────────────────────
+
+  ios-native:
+    desc: "Native SwiftUI iOS app (ios/): development-signed IPA, served by the core at /ios"
+    cmds:
+      - ios/release.sh
+
+  dev:
+    desc: Native dev window (hot-reload)
+    dir: src-wails
+    cmds:
+      - BURROW_DATA_SUFFIX="${BURROW_DATA_SUFFIX:-dev}" wails3 task dev
+
+  dev-mcp:
+    desc: Dev window with Wails' MCP server (127.0.0.1:9099/mcp) so an agent can drive the app
+    cmds:
+      - WAILS_MCP=1 task dev
+
+  libghostty:
+    desc: Build the pinned libghostty-vt static lib into src-wails/third_party/ (zig 0.17+, cmake)
+    cmds:
+      - |
+        bash -euo pipefail <<'BASH'
+        zig="${ZIG:-zig}"
+        "$zig" version | grep -qE '^0\.(1[7-9]|[2-9][0-9])' || { echo "need zig >= 0.17 (got $("$zig" version)); set ZIG=" >&2; exit 1; }
+        src="${XDG_CACHE_HOME:-$HOME/.cache}/burrow-vt/go-libghostty"
+        [ -d "$src" ] || git clone -q https://tangled.org/mitchellh.com/go-libghostty "$src"
+        # Pin = the go.mod pseudo-version's commit; bump both together.
+        git -C "$src" fetch -q origin && git -C "$src" checkout -q df1957cbff56
+        PATH="$(dirname "$(command -v "$zig")"):$PATH" cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
+        PATH="$(dirname "$(command -v "$zig")"):$PATH" cmake --build "$src/build"
+        out="$PWD/src-wails/third_party/libghostty-vt/aarch64-macos"
+        rm -rf "$out" && mkdir -p "$out"
+        cp -R "$src/build/_deps/ghostty-src/zig-out/"{include,lib,share} "$out/"
+        rm -f "$out"/lib/*.dylib
+        sed -i '' "s|^prefix=.*|prefix=$out|" "$out"/share/pkgconfig/*.pc
+        echo "libghostty-vt → $out"
+        BASH
+
+  web:
+    desc: Frontend only, in the browser (no Wails backend)
+    cmds:
+      - pnpm dev
+
+  check:
+    desc: Type-check frontend + backend, run tests. No bundle.
+    cmds:
+      - pnpm vue-tsc --noEmit
+      - pnpm test
+      - cd src-wails && go vet ./... && go build ./... && go test ./...
+
+  probe-chat:
+    desc: "Probe a running core's chat wire — task probe-chat -- 42 --suffix dev"
+    cmds:
+      - node scripts/probe-chat.mjs {{.CLI_ARGS}}
+
+  smoke-remote:
+    desc: "End-to-end smoke of the phone's remote path over loopback"
+    dir: src-wails
+    cmds:
+      - go test -race -count=1 -run '^TestRemoteSmoke$' .
+
+  # ── beta (local-only, never signed/notarized/released) ───────────────────────
+
+  build-beta:
+    desc: Build a local beta bundle (purple icon, own bundle id, Apple Development signature)
+    cmds:
+      - |
+        bash -euo pipefail <<'BASH'
+        ROOT="$(pwd)"
+        git diff --quiet -- src-wails/build/appicon.png || { echo "❌ src-wails/build/appicon.png has uncommitted changes — commit or stash first"; exit 1; }
+        cp src-wails/build/appicon-beta.png src-wails/build/appicon.png
+        trap 'git -C "$ROOT" checkout -- src-wails/build/appicon.png' EXIT
+        VITE_APP_CHANNEL=beta task build-web
+        task build-mobile
+        cd src-wails
+        wails3 task package CHANNEL=beta
+        rm -rf "build/bin/Burrow Beta.app"
+        mv build/bin/Burrow.app "build/bin/Burrow Beta.app"
+        /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.agenticide.wails.beta" "build/bin/Burrow Beta.app/Contents/Info.plist"
+        /usr/libexec/PlistBuddy -c "Set :CFBundleName Burrow Beta" "build/bin/Burrow Beta.app/Contents/Info.plist"
+        ID="{{.BETA_SIGN_ID}}"
+        if [ -n "$ID" ]; then
+          # Inner binaries first, then the bundle (it seals the Info.plist edits above).
+          for bin in burrow-daemon burrow-mcp burrow-fm Burrow; do
+            codesign --force --sign "$ID" "build/bin/Burrow Beta.app/Contents/MacOS/$bin"
+          done
+          codesign --force --sign "$ID" "build/bin/Burrow Beta.app"
+          codesign --verify --deep --strict "build/bin/Burrow Beta.app"
+          echo "signed with: $(codesign -dv "build/bin/Burrow Beta.app" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
+        else
+          echo "⚠️  no Apple Development identity found: beta stays ad-hoc (no notifications / login item)"
+        fi
+        echo "built: src-wails/build/bin/Burrow Beta.app"
+        BASH
+
+  beta:
+    desc: Build + install the beta locally on this Mac (personal signature, not released)
+    cmds:
+      - task: build-beta
+      - |
+        bash -euo pipefail <<'BASH'
+        # Stop the running beta (UI, then core) before swapping the bundle — same as tray → Quit.
+        osascript -e 'quit app id "com.agenticide.wails.beta"' 2>/dev/null || true
+        core="Burrow Beta.app/Contents/MacOS/Burrow --core"
+        pkill -TERM -f "$core" || true
+        for _ in $(seq 50); do pgrep -f "$core" >/dev/null || break; sleep 0.2; done
+        rm -rf "/Applications/Burrow Beta.app"
+        cp -R "src-wails/build/bin/Burrow Beta.app" /Applications/
+        open "/Applications/Burrow Beta.app"
+        echo "installed: /Applications/Burrow Beta.app"
+        BASH
+
+  # ── build ───────────────────────────────────────────────────────────────────
+
+  build-web:
+    desc: Frontend production build, copied into src-wails/frontend/dist for the embed
+    cmds:
+      - pnpm build
+      - rm -rf src-wails/frontend/dist
+      - cp -R dist src-wails/frontend/dist
+
+  build-mobile:
+    desc: Mobile remote/PWA bundle -> src-wails/dist-mobile/app
+    cmds:
+      - pnpm build:mobile
+
+  build-server:
+    desc: Headless remote server (loopback only; reach it through an SSH tunnel)
+    dir: src-wails
+    cmds:
+      - go build -tags headless -o build/bin/burrow-server .
+
+  build:
+    desc: Full unsigned build — frontend + app bundle + sidecars
+    cmds:
+      - task: build-web
+      - task: build-mobile
+      - cd src-wails && wails3 task package
+      - 'echo "built: {{.APP}}"'
+
+  sign:
+    desc: Codesign the bundle with the Developer ID identity + hardened runtime
+    cmds:
+      - |
+        bash -euo pipefail <<'BASH'
+        ID="{{.SIGN_ID}}"
+        ENT="src-wails/build/darwin/entitlements.plist"
+        # Inner binaries first, then the bundle (deep signing alone leaves the daemon unsigned for notarization).
+        for bin in burrow-daemon burrow-mcp burrow-fm Burrow; do
+          codesign --force --timestamp --options runtime --entitlements "$ENT" \
+                   --sign "$ID" "{{.APP}}/Contents/MacOS/$bin"
+        done
+        codesign --force --timestamp --options runtime --entitlements "$ENT" \
+                 --sign "$ID" "{{.APP}}"
+        codesign --verify --deep --strict --verbose=2 "{{.APP}}"
+        echo "signed: $ID"
+        BASH
+
+  assert-signed:
+    desc: Fail unless every Mach-O in the bundle has a Developer ID signature + hardened runtime
+    cmds:
+      - |
+        bash -euo pipefail <<'BASH'
+        for bin in Burrow burrow-daemon burrow-mcp burrow-fm; do
+          out="$(codesign -dv "{{.APP}}/Contents/MacOS/$bin" 2>&1)"
+          grep -q "TeamIdentifier={{.APPLE_TEAM_ID}}" <<<"$out" \
+            || { echo "❌ $bin is not signed by team {{.APPLE_TEAM_ID}} (is 'wails3 dev' running and overwriting build/bin?) — run 'task sign'"; exit 1; }
+          grep -q "flags=.*runtime" <<<"$out" \
+            || { echo "❌ $bin has no hardened runtime — run 'task sign'"; exit 1; }
+        done
+        codesign --verify --deep --strict "{{.APP}}"
+        echo "signature check: ✓ Developer ID + hardened runtime"
+        BASH
+
+  notarize-app:
+    desc: Notarize + staple the .app
+    cmds:
+      - task: assert-signed
+      - |
+        bash -euo pipefail <<'BASH'
+        ZIP="src-wails/build/bin/Burrow-notarize.zip"
+        ditto -c -k --keepParent "{{.APP}}" "$ZIP"
+        xcrun notarytool submit "$ZIP" --keychain-profile "{{.PROFILE}}" --wait
+        xcrun stapler staple "{{.APP}}"
+        rm -f "$ZIP"
+        BASH
+
+  dmg:
+    desc: Build + sign the .dmg from the (already signed + stapled) app
+    cmds:
+      - |
+        bash -euo pipefail <<'BASH'
+        STAGE="src-wails/build/bin/dmg-staging"
+        rm -rf "$STAGE" "{{.DMG}}"
+        mkdir -p "$STAGE"
+        cp -R "{{.APP}}" "$STAGE/"
+        ln -s /Applications "$STAGE/Applications"
+        hdiutil create -volname "Burrow" -srcfolder "$STAGE" -ov -format UDZO "{{.DMG}}"
+        rm -rf "$STAGE"
+        # Gatekeeper checks the disk image itself on download: it needs its own signature.
+        codesign --force --timestamp --sign "{{.SIGN_ID}}" "{{.DMG}}"
+        echo "dmg: {{.DMG}} (signed)"
+        BASH
+
+  notarize-dmg:
+    desc: Notarize + staple the .dmg
+    cmds:
+      - xcrun notarytool submit "{{.DMG}}" --keychain-profile "{{.PROFILE}}" --wait
+      - xcrun stapler staple "{{.DMG}}"
+
+  pack:
+    desc: "Pack updater artifacts: Burrow.app.tar.gz + latest.json (NOTES env = release notes)"
+    cmds:
+      - task: assert-signed
+      - |
+        bash -euo pipefail <<'BASH'
+        [ -d "{{.APP}}" ] || { echo "❌ {{.APP}} missing — run 'task build' first"; exit 1; }
+        rm -f "{{.TARBALL}}"
+        tar -czf "{{.TARBALL}}" -C "$(dirname "{{.APP}}")" "$(basename "{{.APP}}")"
+        VERIFY_DIR="$(mktemp -d)"
+        trap 'rm -rf "$VERIFY_DIR"' EXIT
+        tar -xzf "{{.TARBALL}}" -C "$VERIFY_DIR"
+        codesign --verify --deep --strict "$VERIFY_DIR/Burrow.app"
+        SUM="$(shasum -a 256 "{{.TARBALL}}" | awk '{print $1}')"
+        NOTES="${NOTES:-}"
+        [ -n "$NOTES" ] || NOTES="$(git log --pretty=format:'- %s' "$(git describe --tags --abbrev=0 2>/dev/null || git rev-list --max-parents=0 HEAD)..HEAD" 2>/dev/null | grep -v '^- release v' | head -30 || echo '- Maintenance release')"
+        node -e '
+          const fs = require("fs");
+          const [version, sum, repo, notes] = process.argv.slice(1);
+          fs.writeFileSync("src-wails/build/bin/latest.json", JSON.stringify({
+            version,
+            notes,
+            pub_date: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+            platforms: {
+              "darwin-aarch64": {
+                url: `https://github.com/${repo}/releases/download/v${version}/Burrow.app.tar.gz`,
+                sha256: sum,
+              },
+            },
+          }, null, 2) + "\n");
+        ' "{{.VERSION}}" "$SUM" "{{.REPO}}" "$NOTES"
+        echo "packed: {{.TARBALL}} (sha256 $SUM) + latest.json"
+        BASH
+
+  # ── release ─────────────────────────────────────────────────────────────────
+
+  bump:
+    desc: "Bump the version in config.yml, package.json, version.go — task bump -- [patch|minor|major]"
+    cmds:
+      - |
+        node -e '
+          const fs = require("fs");
+          const lvl = process.argv[1] || "patch";
+          const confPath = "src-wails/build/config.yml";
+          const conf = fs.readFileSync(confPath, "utf8");
+          const re = /^(  version: ")([^"]*)(")/m;
+          let [a, b, c] = conf.match(re)[2].split(".").map(Number);
+          if (lvl === "major") { a++; b = 0; c = 0; }
+          else if (lvl === "minor") { b++; c = 0; }
+          else { c++; }
+          const v = `${a}.${b}.${c}`;
+          fs.writeFileSync(confPath, conf.replace(re, `$1${v}$3`));
+          const pkgPath = "package.json";
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+          pkg.version = v;
+          fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+          const goPath = "src-wails/version.go";
+          const go = fs.readFileSync(goPath, "utf8")
+            .replace(/const appVersion = "[^"]*"/, `const appVersion = "${v}"`);
+          fs.writeFileSync(goPath, go);
+          console.error(`bumped ${lvl}: ${v}`);
+          process.stdout.write(v);
+        ' {{.CLI_ARGS | default "patch"}}
+
+  release:
+    desc: "Cut a full release (bump → build → sign → notarize → dmg → pack → tag → GitHub) — task release -- [patch|minor|major]"
+    cmds:
+      - |
+        LEVEL='{{.CLI_ARGS | default "patch"}}' bash -euo pipefail <<'BASH'
+        command -v gh >/dev/null || { echo "❌ gh CLI not found (brew install gh)"; exit 1; }
+        security find-generic-password -s BURROW_NOTARY_PWD >/dev/null 2>&1 \
+          || { echo "❌ BURROW_NOTARY_PWD missing from the Keychain — run 'task notary-creds PASSWORD=<pwd>'"; exit 1; }
+        git diff --quiet || { echo "❌ working tree dirty — commit or stash first"; exit 1; }
+
+        NEW="$(task --silent bump -- "$LEVEL")"
+        TAG="v$NEW"
+        echo "▶ releasing $TAG"
+
+        NOTES="$(git log --pretty=format:'- %s' "$(git describe --tags --abbrev=0 2>/dev/null || git rev-list --max-parents=0 HEAD)..HEAD" 2>/dev/null | grep -v '^- release v' | head -30 || echo '- Maintenance release')"
+
+        task build
+        task sign
+        task notarize-app
+        task dmg
+        task notarize-dmg
+        NOTES="$NOTES" task pack
+
+        DMG="src-wails/build/bin/Burrow_${NEW}_aarch64.dmg"
+        [ -f "$DMG" ] || { echo "❌ dmg not found: $DMG"; exit 1; }
+
+        git add package.json src-wails/build/config.yml src-wails/version.go
+        git commit -m "release $TAG"
+        git tag "$TAG"
+        git push origin HEAD
+        git push origin "$TAG"
+
+        gh release create "$TAG" \
+            "$DMG" "{{.TARBALL}}" src-wails/build/bin/latest.json \
+            --repo "{{.REPO}}" --title "$TAG" --notes "$NOTES" --latest
+
+        task brew-cask VER="$NEW" DMG_PATH="$DMG" || echo "⚠️  Homebrew cask not updated — rerun: task brew-cask VER=$NEW"
+
+        echo "✅ released $TAG → https://github.com/{{.REPO}}/releases/tag/$TAG"
+        echo "   in-app updater will pick it up on the next check."
+        BASH
+
+  brew-cask:
+    desc: "Write Casks/burrow-ide.rb in the Homebrew tap — task brew-cask [VER=x.y.z] [DMG_PATH=…]"
+    vars:
+      VER: '{{.VER | default .VERSION}}'
+      DMG_PATH: '{{.DMG_PATH | default ""}}'
+    cmds:
+      - |
+        bash -euo pipefail <<'BASH'
+        TAP="JBurdik/homebrew-tap"; FILE="Casks/burrow-ide.rb"
+        DMG="{{.DMG_PATH}}"
+        if [ -z "$DMG" ]; then
+            TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+            gh release download "v{{.VER}}" --repo "{{.REPO}}" --pattern "Burrow_{{.VER}}_aarch64.dmg" --dir "$TMP"
+            DMG="$TMP/Burrow_{{.VER}}_aarch64.dmg"
+        fi
+        SHA="$(shasum -a 256 "$DMG" | awk '{print $1}')"
+        BODY="$(cat <<EOF
+        cask "burrow-ide" do
+          version "{{.VER}}"
+          sha256 "$SHA"
+
+          url "https://github.com/{{.REPO}}/releases/download/v#{version}/Burrow_#{version}_aarch64.dmg"
+          name "Burrow"
+          desc "Multi-workspace IDE shell for running AI coding agents side by side"
+          homepage "https://github.com/{{.REPO}}"
+
+          # The app updates itself (src-wails/updater.go); brew must not fight it.
+          auto_updates true
+          depends_on arch: :arm64
+          depends_on macos: ">= :monterey"
+
+          app "Burrow.app"
+        end
+        EOF
+        )"
+        OLD_SHA="$(gh api "repos/$TAP/contents/$FILE" --jq .sha 2>/dev/null || true)"
+        gh api -X PUT "repos/$TAP/contents/$FILE" \
+            -f message="burrow-ide {{.VER}}" \
+            -f content="$(printf '%s\n' "$BODY" | base64)" \
+            ${OLD_SHA:+-f sha="$OLD_SHA"} --jq .commit.html_url
+        echo "🍺 cask burrow-ide {{.VER}} → $TAP"
+        BASH
+
+  # ── verification ────────────────────────────────────────────────────────────
+
+  verify:
+    desc: Full signing/notarization/Gatekeeper check on the .app and .dmg
+    cmds:
+      - |
+        bash -uo pipefail <<'BASH'
+        hr(){ printf '\n==== %s ====\n' "$1"; }
+        hr "codesign --verify (deep, strict)"
+        codesign --verify --deep --strict --verbose=2 "{{.APP}}" 2>&1 | tail -2
+        hr "signature + hardened runtime"
+        codesign -dvvv "{{.APP}}" 2>&1 | grep -E "Authority=|TeamIdentifier=|flags=|Runtime Version" | head
+        hr "nested binaries"
+        for b in Burrow burrow-daemon burrow-mcp burrow-fm; do
+          printf '%-14s ' "$b"; codesign --verify --strict "{{.APP}}/Contents/MacOS/$b" && echo ok
+        done
+        hr "Gatekeeper — app (exec)"
+        spctl -a -vvv -t exec "{{.APP}}" 2>&1 | head -3
+        hr "Gatekeeper — dmg (install)"
+        spctl -a -vvv -t install "{{.DMG}}" 2>&1 | head -2
+        hr "staple tickets"
+        xcrun stapler validate "{{.APP}}" 2>&1 | tail -1
+        xcrun stapler validate "{{.DMG}}" 2>&1 | tail -1
+        hr "quarantine-sim (a downloaded copy)"
+        T=$(mktemp -d); cp -R "{{.APP}}" "$T/"; xattr -w com.apple.quarantine "0083;0;Safari;" "$T/Burrow.app"
+        spctl -a -vvv -t exec "$T/Burrow.app" 2>&1 | head -2; rm -rf "$T"
+        BASH
+
+  notary-creds:
+    desc: "One-time: store the app-specific password in the Keychain + notarytool profile — task notary-creds PASSWORD='…'"
+    requires:
+      vars: [PASSWORD]
+    cmds:
+      - security add-generic-password -s BURROW_NOTARY_PWD -a "{{.APPLE_ID}}" -w '{{.PASSWORD}}' -U
+      - xcrun notarytool store-credentials "{{.PROFILE}}" --apple-id "{{.APPLE_ID}}" --team-id "{{.APPLE_TEAM_ID}}" --password '{{.PASSWORD}}'
+
+  ios:
+    desc: "Native iOS shell (src-ios/): phone bundle in a WebView, installed on the iPhone — task ios [IOS_DEVICE=<udid>]"
+    cmds:
+      # The shell embeds its own copy of the phone bundle: rebuild it first.
+      - task: build-mobile
+      - rm -rf src-ios/frontend/dist
+      - cp -R src-wails/dist-mobile/app src-ios/frontend/dist
+      - cp src-ios/frontend/dist/mobile.html src-ios/frontend/dist/index.html
+      - cd src-ios && wails3 task ios:package IOS_PLATFORM=device CODESIGN_IDENTITY={{.IOS_IDENTITY}} PROVISIONING_PROFILE="{{.IOS_PROFILE}}"
+      - xcrun devicectl device install app --device {{.IOS_DEVICE}} src-ios/bin/burrow-ios.app
+      - xcrun devicectl device process launch --device {{.IOS_DEVICE}} com.jburdik.burrow.ios
