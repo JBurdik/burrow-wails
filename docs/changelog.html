@@ -80,11 +80,57 @@
   <h1>Burrow — Changelog</h1>
   <div class="tagline">Historie verzí v češtině. Co se změnilo a proč.</div>
 
+<!-- v1.7.0 -->
+<div class="release">
+  <div class="release-header">
+    <span class="version">v1.7.0</span>
+    <span class="tag tag-latest">nejnovější</span>
+    <span class="date">prosinec 2026</span>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Kontrola změn před commitem</div>
+    <ul>
+      <li><strong>Diff „Since review“</strong> — nový výchozí rozsah v Diff panelu ukáže jen to, co se změnilo od tvé poslední kontroly, napříč turny i thready. <strong>Mark reviewed</strong> uloží přesně ten strom, který byl na obrazovce, takže co agent dopsal, zatímco jsi četl, zůstane neprohlédnuté (<code>reviewmark.go</code>, ref <code>refs/burrow/reviewed/…</code>). Bez značky ukazuje totéž co Uncommitted.</li>
+      <li><strong>Commit značku posune</strong> — commit přes Burrow ji smaže a diff začne zase od HEAD. Commit nebo pull jinde (třeba agentův vlastní) ji nechá a hlavička napíše „HEAD moved“ s tlačítkem Reset to HEAD.</li>
+      <li><strong>Komu jdou poznámky</strong> — vedle <em>Send N notes</em> je výběr příjemce: thread na obrazovce, jiný thread projektu, jeho sub-agenti, nebo nový thread, který se rovnou otevře.</li>
+      <li><strong>Poznámky do fronty</strong> — posílají se přes <code>chat_submit</code>, ne <code>chat_send</code>: běžící agent je dostane po dokončení turnu, místo aby mu skočily doprostřed práce.</li>
+      <li><strong>Varování na neodeslané poznámky</strong> — Mark reviewed s rozepsanými poznámkami se nejdřív zeptá (Mark anyway / Cancel).</li>
+    </ul>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Spotlight</div>
+    <ul>
+      <li><strong>Thready, historie a tagy</strong> — Spotlight má pohledy Threads, History a Tags; úvodní <code>&gt; @ # /</code> v dotazu vybere rozsah a ⇥ přepíná filtry.</li>
+      <li><strong>⌘↵ na projektu</strong> — otevře ho a zúží Sidebar na to repo. Menu filtru v Sidebaru teď nabízí jen tagy, filtr projektů se přesunul do Spotlightu.</li>
+      <li><strong>Výběr cesty</strong> — řadí položky podle napsaného filtru, označí známé projekty, složku otevře dvojklik, ⌫ jde o úroveň výš a → do složky; patička ukazuje absolutní cestu, kterou ↵ vybere.</li>
+    </ul>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Chat</div>
+    <ul>
+      <li><strong>Drafty pro Jira, Teams a GitHub</strong> — blok <code>```draft</code> zná vedle slack a email i <code>jira</code>, <code>teams</code> a <code>github</code>. Karta má tečku platformy a tlačítko Copy; pole <code>to</code> se ukáže u každého druhu.</li>
+      <li><strong>Drafty v Highlights</strong> — Highlights vypíše všechny drafty threadu (nejnovější nahoře) a otevře je jako stejnou kartu, i s vypnutým chat experimentem.</li>
+      <li><strong>Archivace threadu zavře i sub-agenty</strong> — hotoví se archivují s ním potichu; když některý ještě běží, potvrzení řekne, že se zastaví. Undo vrátí sub-agenty i s threadem. Zavření sub-agenta v pravém panelu ho archivuje s Undo, už ho nemaže.</li>
+    </ul>
+  </div>
+
+  <div class="section feat">
+    <div class="section-label">Vánoční téma</div>
+    <ul>
+      <li><strong>Odpočet do Štědrého dne</strong> — ve sněhové závěji vánočního pozadí je napsané, kolik dní zbývá; 24.–26. prosince přání, pak odpočet na další rok (<code>christmasCountdown.ts</code>).</li>
+    </ul>
+  </div>
+</div>
+
+<hr class="divider" />
+
 <!-- v1.6.0 -->
 <div class="release">
   <div class="release-header">
     <span class="version">v1.6.0</span>
-    <span class="tag tag-latest">nejnovější</span>
     <span class="date">prosinec 2026</span>
   </div>
 
