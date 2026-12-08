@@ -158,49 +158,6 @@
             </div>
             <div class="flex items-center gap-4 s-row">
               <div class="flex flex-1 min-w-0 flex-col gap-0.5">
-                <span class="text-[13px] font-medium text-foreground">Card reviewer (experiment)</span>
-                <span class="text-[11px] text-muted-foreground">In a Claude chat on "accept edits", a model with no tools looks at a permission card first and allows it when it plainly fits the task. Anything doubtful still comes to you, with its reason. Questions, plans and spawning, scheduling or messaging other threads always come to you.</span>
-              </div>
-              <Select v-if="ui.cardReviewer" v-model="cardReviewerModel" class="min-w-[150px]" :options="CARD_REVIEWER_MODELS" />
-              <Switch :checked="ui.cardReviewer" @update:checked="(v: boolean) => ui.cardReviewer = v" />
-            </div>
-            <div class="flex items-center gap-4 s-row">
-              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
-                <span class="text-[13px] font-medium text-foreground">Hibernate threads waiting on sub-agents (experiment)</span>
-                <span class="text-[11px] text-muted-foreground">A finished thread whose only open work is its own sub-agents leaves the Inbox ("Waiting on N" under Working) and wakes when the last one finishes, with all their results in one turn. A failed or blocked sub-agent wakes it at once; a day at most.</span>
-              </div>
-              <Switch :checked="ui.hibernation" @update:checked="(v: boolean) => ui.hibernation = v" />
-            </div>
-            <div class="flex items-center gap-4 s-row">
-              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
-                <span class="text-[13px] font-medium text-foreground">Selection bar in replies (experiment)</span>
-                <span class="text-[11px] text-muted-foreground">Select words in a reply to Copy them with their links, Quote them into the composer, or Explain them in a side chat.</span>
-              </div>
-              <Switch :checked="ui.selectionBar" @update:checked="(v: boolean) => ui.selectionBar = v" />
-            </div>
-            <div class="flex items-center gap-4 s-row">
-              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
-                <span class="text-[13px] font-medium text-foreground">Draft blocks (experiment)</span>
-                <span class="text-[11px] text-muted-foreground">A message the agent drafts in a ```draft block (Slack, email, Jira, Teams, GitHub) is shown the way it will go out, with Copy.</span>
-              </div>
-              <Switch :checked="ui.draftBlocks" @update:checked="(v: boolean) => ui.draftBlocks = v" />
-            </div>
-            <div class="flex items-center gap-4 s-row">
-              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
-                <span class="text-[13px] font-medium text-foreground">Show shortcuts while ⌘ is held (experiment)</span>
-                <span class="text-[11px] text-muted-foreground">Hold ⌘ to see each button's keyboard shortcut beside it.</span>
-              </div>
-              <Switch :checked="ui.keyHints" @update:checked="(v: boolean) => ui.keyHints = v" />
-            </div>
-            <div class="flex items-center gap-4 s-row">
-              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
-                <span class="text-[13px] font-medium text-foreground">Archive animation (experiment)</span>
-                <span class="text-[11px] text-muted-foreground">Archiving or snoozing the open thread flies it into its Sidebar heading.</span>
-              </div>
-              <Switch :checked="ui.archiveFlight" @update:checked="(v: boolean) => ui.archiveFlight = v" />
-            </div>
-            <div class="flex items-center gap-4 s-row">
-              <div class="flex flex-1 min-w-0 flex-col gap-0.5">
                 <span class="text-[13px] font-medium text-foreground">Inbox in the sidebar</span>
                 <span class="text-[11px] text-muted-foreground">Threads that need you or have an unread reply, from every project, in one Inbox at the top. Off: each project lists its own "Needs you" first.</span>
               </div>
@@ -407,6 +364,60 @@
           <div class="h-px bg-border" />
           <span class="text-[11px] text-muted-foreground">Checked against the process macOS asks about: the background core for chats, burrow-daemon for terminals. Grants made in System Settings show up here within a few seconds.</span>
           <PermissionsPanel />
+        </section>
+
+        <!-- Experiments -->
+        <section v-else-if="active === 'experiments'" class="flex flex-col gap-3.5">
+          <div class="flex items-baseline gap-2.5">
+            <h2 class="text-[15px] font-semibold text-foreground">Experiments</h2>
+            <span class="text-xs text-muted-foreground">Work in progress, off by default — may change or go away</span>
+          </div>
+          <div class="h-px bg-border" />
+          <div class="flex flex-col gap-2.5">
+              <div class="flex items-center gap-4 s-row">
+                <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                  <span class="text-[13px] font-medium text-foreground">Card reviewer</span>
+                  <span class="text-[11px] text-muted-foreground">In a Claude chat on "accept edits", a model with no tools looks at a permission card first and allows it when it plainly fits the task. Anything doubtful still comes to you, with its reason. Questions, plans and spawning, scheduling or messaging other threads always come to you.</span>
+                </div>
+                <Select v-if="ui.cardReviewer" v-model="cardReviewerModel" class="min-w-[150px]" :options="CARD_REVIEWER_MODELS" />
+                <Switch :checked="ui.cardReviewer" @update:checked="(v: boolean) => ui.cardReviewer = v" />
+              </div>
+              <div class="flex items-center gap-4 s-row">
+                <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                  <span class="text-[13px] font-medium text-foreground">Hibernate threads waiting on sub-agents</span>
+                  <span class="text-[11px] text-muted-foreground">A finished thread whose only open work is its own sub-agents leaves the Inbox ("Waiting on N" under Working) and wakes when the last one finishes, with all their results in one turn. A failed or blocked sub-agent wakes it at once; a day at most.</span>
+                </div>
+                <Switch :checked="ui.hibernation" @update:checked="(v: boolean) => ui.hibernation = v" />
+              </div>
+              <div class="flex items-center gap-4 s-row">
+                <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                  <span class="text-[13px] font-medium text-foreground">Selection bar in replies</span>
+                  <span class="text-[11px] text-muted-foreground">Select words in a reply to Copy them with their links, Quote them into the composer, or Explain them in a side chat.</span>
+                </div>
+                <Switch :checked="ui.selectionBar" @update:checked="(v: boolean) => ui.selectionBar = v" />
+              </div>
+              <div class="flex items-center gap-4 s-row">
+                <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                  <span class="text-[13px] font-medium text-foreground">Draft blocks</span>
+                  <span class="text-[11px] text-muted-foreground">A message the agent drafts in a ```draft block (Slack, email, Jira, Teams, GitHub) is shown the way it will go out, with Copy.</span>
+                </div>
+                <Switch :checked="ui.draftBlocks" @update:checked="(v: boolean) => ui.draftBlocks = v" />
+              </div>
+              <div class="flex items-center gap-4 s-row">
+                <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                  <span class="text-[13px] font-medium text-foreground">Show shortcuts while ⌘ is held</span>
+                  <span class="text-[11px] text-muted-foreground">Hold ⌘ to see each button's keyboard shortcut beside it.</span>
+                </div>
+                <Switch :checked="ui.keyHints" @update:checked="(v: boolean) => ui.keyHints = v" />
+              </div>
+              <div class="flex items-center gap-4 s-row">
+                <div class="flex flex-1 min-w-0 flex-col gap-0.5">
+                  <span class="text-[13px] font-medium text-foreground">Archive animation</span>
+                  <span class="text-[11px] text-muted-foreground">Archiving or snoozing the open thread flies it into its Sidebar heading.</span>
+                </div>
+                <Switch :checked="ui.archiveFlight" @update:checked="(v: boolean) => ui.archiveFlight = v" />
+              </div>
+          </div>
         </section>
 
         <!-- General -->
@@ -1388,7 +1399,7 @@ import {
   PhArrowClockwise, PhDownloadSimple, PhTerminalWindow,
   PhPlugsConnected, PhToggleLeft, PhToggleRight, PhArrowSquareOut, PhImage,
   PhPaperPlaneTilt, PhPawPrint, PhPlayCircle, PhArrowUp, PhArrowDown,
-  PhDesktop, PhSun, PhMoon, PhDeviceMobile,
+  PhDesktop, PhSun, PhMoon, PhDeviceMobile, PhFlask,
 } from "@phosphor-icons/vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -2277,6 +2288,7 @@ const navItems: NavItem[] = [
   { id: "keybindings", label: "Keybindings", icon: PhKeyboard },
   { id: "plugins", label: "Plugins", icon: PhPawPrint },
   { id: "extensions", label: "Extensions", icon: PhPuzzlePiece },
+  { id: "experiments", label: "Experiments", icon: PhFlask },
   { id: "about", label: "About", icon: PhInfo },
 ];
 

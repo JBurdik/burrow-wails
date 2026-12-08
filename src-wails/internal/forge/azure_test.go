@@ -177,3 +177,20 @@ func TestAzureUnparseableRemoteIsAnActionableError(t *testing.T) {
 		t.Fatalf("err = %v, want it to name what could not be read", err)
 	}
 }
+
+// az has no "@me": the scope filter must carry the signed-in account's UPN.
+func TestAzureListScopeUsesAccountName(t *testing.T) {
+	s := &seqRunner{outs: []string{
+		"https://dev.azure.com/acme/Platform/_git/api\n",
+		"me@acme.onmicrosoft.com\n",
+		"[]",
+	}}
+	f, _ := New(Azure, s.run)
+	if _, err := f.List("/repo", ListOpts{Scope: "assigned"}); err != nil {
+		t.Fatal(err)
+	}
+	argv := strings.Join(s.calls[2], " ")
+	if !strings.Contains(argv, "--reviewer me@acme.onmicrosoft.com") || strings.Contains(argv, "@me ") {
+		t.Errorf("argv = %s", argv)
+	}
+}

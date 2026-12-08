@@ -109,11 +109,14 @@ func (a *azureForge) List(cwd string, o ListOpts) ([]PullRequest, error) {
 		status = "all"
 	}
 	args := append([]string{"repos", "pr", "list", "--status", status, "--output", "json"}, c.flags()...)
-	switch o.Scope {
-	case "assigned":
-		args = append(args, "--reviewer", "@me")
-	case "created":
-		args = append(args, "--creator", "@me")
+	// az has no "@me" (it fails with "Could not resolve identity: @me"), so pass the
+	// signed-in account's UPN, which --reviewer / --creator resolve.
+	if flag := map[string]string{"assigned": "--reviewer", "created": "--creator"}[o.Scope]; flag != "" {
+		me, err := a.exec(cwd, []string{"account", "show", "--query", "user.name", "--output", "tsv"})
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, flag, strings.TrimSpace(string(me)))
 	}
 	raw, err := a.exec(cwd, args)
 	if err != nil {
