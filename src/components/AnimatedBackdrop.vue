@@ -14,6 +14,7 @@
 // one settled frame under prefers-reduced-motion.
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import type { AnimatedKind } from "@/themes";
+import { christmasCountdown } from "@/lib/christmasCountdown";
 
 const props = defineProps<{ kind: AnimatedKind; color: string; floor: string; contained?: boolean }>();
 
@@ -239,6 +240,7 @@ function snowKind(): Kind {
   const BULB_GAP = 34;
   const garlandY = (x: number) => 4 + SAG * Math.sin((Math.PI * (x % SPAN)) / SPAN);
   let tick = 0;
+  let countdown = "";
   // Snowdrift top edge, sampled every DRIFT_STEP px: a few slow sines = rolling hills.
   const DRIFT_STEP = 4;
   let drift: number[] = [];
@@ -272,6 +274,17 @@ function snowKind(): Kind {
     c.globalAlpha = 0.6;
     c.stroke();
     c.shadowBlur = 0;
+    // countdown to Christmas Eve written in the snow, centered in the drift
+    if (tick % 300 === 1) countdown = christmasCountdown(new Date()); // every ~10 s
+    const cx = w / 2;
+    c.font = "700 16px system-ui, -apple-system, sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = "#0F3A24";
+    c.globalAlpha = 1;
+    c.fillText(countdown, cx, (driftAt(cx) + h) / 2 + 3);
+    c.textAlign = "start";
+    c.textBaseline = "alphabetic";
   }
 
   // Tree geometry, rebuilt on resize: tiers (tip, bottom, half width), the
