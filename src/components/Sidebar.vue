@@ -14,7 +14,7 @@
         <span class="truncate whitespace-nowrap">New thread</span>
       </button>
       <span v-else class="flex-1" />
-      <button class="sb-icon" title="Projects" :class="filterOpen && 'text-foreground'" @click.stop="filterOpen = !filterOpen"><PhFolders :size="15" /></button>
+      <button v-if="filterTags.length || activeFilter" class="sb-icon" title="Filter by tag" :class="(filterOpen || activeFilter) && 'text-foreground'" @click.stop="filterOpen = !filterOpen"><PhFunnel :size="15" :weight="activeFilter ? 'fill' : 'regular'" /></button>
       <button class="sb-icon" data-keyhint="newProject" title="Open folder…" @click="pickFolder"><PhFolderPlus :size="15" /></button>
       <Teleport to="body">
         <div v-if="filterOpen" class="fixed z-[1000] max-h-[60vh] overflow-y-auto rounded-lg border border-border bg-[var(--bg-dropdown)] p-1 shadow-[0_14px_36px_rgba(0,0,0,0.55)]" :style="filterMenuStyle" @click.stop>
@@ -23,36 +23,17 @@
             :class="activeFilter == null && 'bg-selected text-foreground'"
             @click="filter = null; filterOpen = false"
           >
-            All projects
+            All
           </button>
-          <template v-if="filterTags.length">
-            <div class="px-2 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Tags</div>
-            <button
-              v-for="t in filterTags"
-              :key="'tag:' + t"
-              class="flex w-full items-center gap-[7px] rounded-md border-0 bg-transparent px-2 py-1.5 text-left font-ui text-[11.5px] text-secondary-foreground hover:bg-hover hover:text-foreground"
-              :class="activeFilter && 'tag' in activeFilter && activeFilter.tag === t && 'bg-selected text-foreground'"
-              @click="filter = { tag: t }; filterOpen = false"
-            >
-              <span class="size-2 shrink-0 rounded-full" :style="{ background: tagColor(t) }" />
-              {{ t }}
-            </button>
-            <div class="px-2 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Projects</div>
-          </template>
           <button
-            v-for="repo in filterRepos"
-            :key="repo.id"
+            v-for="t in filterTags"
+            :key="'tag:' + t"
             class="flex w-full items-center gap-[7px] rounded-md border-0 bg-transparent px-2 py-1.5 text-left font-ui text-[11.5px] text-secondary-foreground hover:bg-hover hover:text-foreground"
-            :class="[
-              activeFilter && 'repo' in activeFilter && activeFilter.repo === repo.id && 'bg-selected text-foreground',
-              isArchived(repo.id) && 'opacity-50',
-            ]"
-            @click="pickProject(repo)"
-            @contextmenu.prevent.stop="openRowMenu(repo, null, $event)"
+            :class="activeFilter && 'tag' in activeFilter && activeFilter.tag === t && 'bg-selected text-foreground'"
+            @click="filter = { tag: t }; filterOpen = false"
           >
-            <img v-if="store.icons[repo.id]" :src="store.icons[repo.id]" class="h-3.5 w-3.5 shrink-0 rounded-sm object-cover" />
-            <PhFolder v-else :size="12" weight="fill" class="shrink-0 text-accent" />
-            {{ repo.name }}
+            <span class="size-2 shrink-0 rounded-full" :style="{ background: tagColor(t) }" />
+            {{ t }}
           </button>
         </div>
       </Teleport>
@@ -104,8 +85,8 @@
             <img v-if="store.icons[group.repoId]" :src="store.icons[group.repoId]" class="h-[18px] w-[18px] shrink-0 rounded-[5px] object-cover" />
             <span v-else class="sb-repo-tile" :style="{ background: repoColor(group.repoId) }">{{ (repoById(group.repoId)?.name ?? '?').slice(0, 1).toUpperCase() }}</span>
             <span class="min-w-0 flex-1 truncate text-[13.5px] text-foreground">{{ repoById(group.repoId)?.name ?? '…' }}</span>
-            <span v-if="repoById(group.repoId)?.tags?.length" class="flex shrink-0 items-center gap-[3px]" :title="repoById(group.repoId)!.tags!.map((t) => '#' + t).join(' ')">
-              <span v-for="t in repoById(group.repoId)!.tags!.slice(0, 3)" :key="t" class="size-1.5 rounded-full" :style="{ background: tagColor(t) }" />
+            <span v-if="repoById(group.repoId)?.tags?.length" class="flex shrink-0 items-center gap-px" :title="repoById(group.repoId)!.tags!.map((t) => '#' + t).join(' ')">
+              <PhHash v-for="t in repoById(group.repoId)!.tags!.slice(0, 3)" :key="t" :size="11" weight="bold" :style="{ color: tagColor(t) }" />
               <span v-if="repoById(group.repoId)!.tags!.length > 3" class="text-[10px] tabular-nums text-muted-foreground">+{{ repoById(group.repoId)!.tags!.length - 3 }}</span>
             </span>
             <span v-if="isCollapsed(group) && group.rows.length" class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{{ group.rows.length }}</span>
@@ -119,7 +100,7 @@
             <span class="text-[var(--green)]">+{{ repoDiff[group.repoId]!.added }}</span>
             <span class="ml-1 text-[var(--red)]">-{{ repoDiff[group.repoId]!.removed }}</span>
           </span>
-          <button class="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground group-hover/hdr:block" title="New thread in this project" @click.stop="repoById(group.repoId) && pickProject(repoById(group.repoId)!, false)"><PhPlus :size="13" /></button>
+          <button class="hidden shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground group-hover/hdr:block" title="New thread in this project" @click.stop="repoById(group.repoId) && pickProject(repoById(group.repoId)!)"><PhPlus :size="13" /></button>
         </div>
         <TransitionGroup v-if="!isCollapsed(group)" tag="div" :css="false" @leave="onRowLeave">
           <div v-for="(row, i) in group.rows" :key="rowKey(row)" :data-row-key="rowKey(row)" :data-chat="row.tab.chatId ?? undefined">
@@ -134,7 +115,7 @@
             >
               <PhGitBranch :size="11" class="shrink-0" />
               <span class="min-w-0 flex-1 truncate">{{ row.ws.worktree_branch || row.ws.name }}</span>
-              <button class="hidden shrink-0 rounded p-0.5 hover:text-foreground group-hover/wt:block" title="New thread in this worktree" @click.stop="pickProject(row.ws, false)"><PhPlus :size="12" /></button>
+              <button class="hidden shrink-0 rounded p-0.5 hover:text-foreground group-hover/wt:block" title="New thread in this worktree" @click.stop="pickProject(row.ws)"><PhPlus :size="12" /></button>
               <button class="hidden shrink-0 rounded p-0.5 hover:text-foreground group-hover/wt:block" title="Worktree actions" aria-label="Worktree actions" @click.stop="openRowMenu(row.ws, null, $event)"><PhDotsThree :size="12" weight="bold" /></button>
             </div>
             <div
@@ -741,7 +722,8 @@ import {
   PhPushPin,
   PhTag,
   PhWarningCircle,
-  PhFolders,
+  PhFunnel,
+  PhHash,
   PhCrown,
   PhUsersThree,
   PhMoon,
@@ -801,7 +783,7 @@ import { archiveNotice, inboxZero } from "@/lib/archiveFlow";
 import { flyToShelf } from "@/lib/archiveFlight";
 import { formatWakeTime, snoozePresets } from "@/lib/snoozePresets";
 import { getProjectSettings } from "@/lib/projectSettings";
-import { allTags, filterRepoIds, liveFilter, loadFilter, saveFilter, tagColor, type ProjectFilter } from "@/lib/projectTags";
+import { allTags, filterRepoIds, liveFilter, sidebarFilter, tagColor } from "@/lib/projectTags";
 import ProjectTagsEditor from "@/components/ProjectTagsEditor.vue";
 
 
@@ -863,9 +845,8 @@ function childCount(id: number): number {
 // One filter at a time — a project or a tag — remembered across restarts.
 // A filter whose project/tag is gone reads as "all" (liveFilter), not cleared,
 // so it survives the moment before workspaces load.
-const FILTER_KEY = "burrow.sidebar.filter";
-const filter = ref<ProjectFilter>(loadFilter(FILTER_KEY));
-watch(filter, (f) => saveFilter(FILTER_KEY, f));
+// The menu offers tags only; a project filter comes from picking it in Spotlight.
+const filter = sidebarFilter;
 const activeFilter = computed(() => liveFilter(filter.value, store.workspaces));
 const filterRepoIdSet = computed(() => filterRepoIds(activeFilter.value, store.workspaces));
 const filterTags = computed(() => allTags(store.workspaces));
@@ -879,10 +860,6 @@ watch(filterOpen, (open) => {
     filterMenuStyle.value = { left: `${r.left + 6}px`, top: `${r.bottom - 4}px`, width: `${r.width - 12}px` };
   }
 });
-
-const filterRepos = computed(() =>
-  [...store.topLevel].sort((a, b) => Number(isArchived(a.id)) - Number(isArchived(b.id))),
-);
 
 // Chats deleted inside their undo window are hidden here, not gone yet.
 const pendingDeletes = createPendingDeletes();
@@ -1657,15 +1634,8 @@ function prTitle(info: PrInfo): string {
 }
 
 // ── selection ────────────────────────────────────────────────────────────────
-/**
- * Picking a project in the filter both narrows the feed and opens that repo on
- * the composer — the sidebar no longer lists projects, so this is how a repo
- * with no threads gets mounted at all. A group header's "+" passes
- * `narrow = false`: it starts a thread, it doesn't pick a filter.
- */
-function pickProject(repo: Workspace, narrow = true) {
-  if (narrow) filter.value = { repo: repo.id };
-  filterOpen.value = false;
+/** A group header's "+": opens that repo (or worktree) on the composer. */
+function pickProject(repo: Workspace) {
   // Navigate to welcome BEFORE store.open(): App.vue's watcher on
   // ws.active?.id force-navigates to /ws/:id whenever the active workspace
   // changes while a workspace/tab route is showing, so opening the workspace

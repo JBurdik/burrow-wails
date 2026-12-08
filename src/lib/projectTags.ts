@@ -3,7 +3,7 @@
  * shared with the phone); a tag's colour is global — hashed into the palette
  * unless overridden in config.json `tagColors` (Project Config → Tags).
  */
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { followConfig, getConfig, setConfig } from "@/lib/config";
 import type { Workspace } from "@/stores/workspace";
 
@@ -79,3 +79,9 @@ export function saveFilter(key: string, f: ProjectFilter) {
   if (f) localStorage.setItem(key, JSON.stringify(f));
   else localStorage.removeItem(key);
 }
+
+/** The desktop Sidebar's filter, remembered across restarts. Module state so
+ *  Spotlight can set it: picking a project there narrows the Sidebar to it. */
+const SIDEBAR_FILTER_KEY = "burrow.sidebar.filter";
+export const sidebarFilter = ref<ProjectFilter>(typeof localStorage === "undefined" ? null : loadFilter(SIDEBAR_FILTER_KEY));
+watch(sidebarFilter, (f) => saveFilter(SIDEBAR_FILTER_KEY, f));

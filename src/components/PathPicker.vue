@@ -15,35 +15,41 @@
               @keydown.esc.prevent="cancel"
               @keydown.enter.prevent="onEnter($event)"
               @keydown.tab.prevent="enterSelected"
+              @keydown.right="onRight"
+              @keydown.backspace="onBackspace"
               @keydown.up.prevent="move(-1)"
               @keydown.down.prevent="move(1)"
             />
             <button
               class="shrink-0 rounded border border-accent/25 bg-accent/10 px-2 py-0.5 text-[11px] text-accent"
+              :title="target ? `${req.title}: ${target}` : ''"
               @click="onEnter()"
             >{{ req.title }} ↵</button>
           </div>
 
           <div class="flex min-h-0 flex-1">
-            <div class="pp-list min-w-0 flex-1 overflow-y-auto py-1.5">
+            <div ref="listEl" class="pp-list min-w-0 flex-1 overflow-y-auto py-1.5">
               <div class="flex h-[26px] items-center px-4 text-[10px] font-semibold tracking-[0.05em] text-muted-foreground/60">
                 {{ missing ? "DOESN’T EXIST YET" : fileMode ? "FILES & FOLDERS" : "FOLDERS" }}
               </div>
               <div
                 v-for="e in listed"
                 :key="e.name"
+                :data-name="e.name"
                 class="mx-1 flex h-[38px] cursor-pointer items-center gap-3 rounded-md px-3"
                 :class="selected === e.name ? 'bg-selected' : 'hover:bg-hover'"
                 @mouseenter="selected = e.name"
                 @click="e.dir ? descend(e.name) : chooseFile(e.name)"
+                @dblclick="e.dir && e.name !== '..' && !fileMode && finish(expand(dir + e.name))"
               >
                 <PhArrowUUpLeft v-if="e.name === '..'" :size="14" class="shrink-0 text-muted-foreground" />
                 <PhFolder v-else-if="e.dir" :size="14" weight="fill" class="shrink-0 text-accent" />
                 <component v-else :is="iconFor(e.name)" :size="14" class="shrink-0 text-success" />
                 <span class="truncate font-mono text-[12.5px] text-secondary-foreground">{{ e.name }}</span>
+                <span v-if="e.dir && isProject(e.name)" class="ml-auto shrink-0 rounded bg-hover px-1.5 py-0.5 text-[10px] text-muted-foreground">project</span>
               </div>
               <div v-if="!listed.length" class="px-4 py-3 font-mono text-[11.5px] text-muted-foreground/70">
-                {{ missing ? (req.allowCreate ? "⌘↵ creates this folder" : "no such folder") : fileMode ? "nothing matching here" : "no subfolders" }}
+                {{ missing ? (req.allowCreate ? "⌘↵ creates this folder" : "no such folder") : filter ? (req.allowCreate && !fileMode ? `no match — ⌘↵ creates “${filter}”` : "nothing matching here") : fileMode ? "nothing here" : "no subfolders" }}
               </div>
             </div>
 
@@ -66,12 +72,14 @@
           </div>
 
           <div class="flex h-9 shrink-0 items-center gap-4 max-md:hidden border-t border-border bg-base px-4 text-[11px] text-muted-foreground/70">
-            <span><kbd class="pp-key">↑↓</kbd> navigate</span>
-            <span><kbd class="pp-key">⇥</kbd> enter dir</span>
-            <span><kbd class="pp-key">↵</kbd> choose</span>
-            <span v-if="req.allowCreate"><kbd class="pp-key">⌘↵</kbd> create folder</span>
+            <span><kbd class="pp-key">⇥</kbd> open</span>
+            <span><kbd class="pp-key">⌫</kbd> up</span>
+            <span v-if="req.allowCreate && filter && !exactMatch"><kbd class="pp-key">⌘↵</kbd> create</span>
             <div class="flex-1" />
-            <span class="truncate font-mono text-muted-foreground/60">{{ error || expanded }}</span>
+            <span class="min-w-0 truncate font-mono" :class="error ? 'text-destructive' : 'text-muted-foreground/60'">
+              <template v-if="error">{{ error }}</template>
+              <template v-else-if="target"><kbd class="pp-key">↵</kbd> {{ tildify(target) }}</template>
+            </span>
           </div>
         </div>
       </div>
@@ -83,34 +91,56 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { PhFolder, PhFolderOpen, PhArrowUUpLeft, PhFile, PhFileImage, PhFileAudio, PhPlay } from "@phosphor-icons/vue";
 import { invoke } from "@tauri-apps/api/core";
-import { pending, AUDIO_EXTS, IMAGE_EXTS, extOf, mimeFor } from "@/lib/pickPath";
+import { pending, AUDIO_EXTS, IMAGE_EXTS, extOf, mimeFor, rankEntries } from "@/lib/pickPath";
+import { useWorkspaceStore } from "@/stores/workspace";
 
 interface Entry { name: string; dir: boolean }
 
 const req = pending;
 const path = ref("~/");
 const inputEl = ref<HTMLInputElement | null>(null);
+const listEl = ref<HTMLElement | null>(null);
 const entries = ref<Entry[]>([]);
+/** Highlighted row; "" = none (↵ then means the folder you're in). */
 const selected = ref("");
 const error = ref("");
 const missing = ref(false);
 let home = "";
+const wsStore = useWorkspaceStore();
 
 const fileMode = computed(() => req.value?.mode === "file");
 
 // The input holds a path; everything after the last "/" filters the listing of
 // the dir before it — typing and navigating are the same gesture.
 const dir = computed(() => path.value.slice(0, path.value.lastIndexOf("/") + 1) || "~/");
-const filter = computed(() => path.value.slice(path.value.lastIndexOf("/") + 1).toLowerCase());
-const expanded = computed(() => expand(path.value));
+const filter = computed(() => path.value.slice(path.value.lastIndexOf("/") + 1));
+const exactMatch = computed(() => entries.value.find((e) => e.name === filter.value));
 
-const listed = computed<Entry[]>(() => [
-  { name: "..", dir: true },
-  ...entries.value.filter((e) => !filter.value || e.name.toLowerCase().includes(filter.value)),
-]);
+// Typing filters (prefix matches first); ".." only while not filtering.
+const listed = computed<Entry[]>(() => {
+  const ranked = rankEntries(entries.value, filter.value);
+  return filter.value || dir.value === "/" ? ranked : [{ name: "..", dir: true }, ...ranked];
+});
+
+/** What ↵ picks, absolute — shown in the footer so ↵ is never a guess. */
+const target = computed(() => {
+  if (!req.value || missing.value) return "";
+  const sel = listed.value.find((e) => e.name === selected.value && e.name !== "..");
+  if (fileMode.value) return sel && !sel.dir ? expand(dir.value + sel.name) : "";
+  if (sel?.dir) return expand(dir.value + sel.name);
+  return filter.value ? "" : expand(dir.value).replace(/(.)\/$/, "$1");
+});
 
 function expand(p: string) {
   return p.startsWith("~") ? home + p.slice(1) : p;
+}
+function tildify(p: string) {
+  return home && p.startsWith(home) ? "~" + p.slice(home.length) : p;
+}
+
+const projectPaths = computed(() => new Set(wsStore.workspaces.map((w) => w.path.replace(/\/$/, ""))));
+function isProject(name: string) {
+  return name !== ".." && projectPaths.value.has(expand(dir.value + name));
 }
 
 function wanted(name: string) {
@@ -139,39 +169,45 @@ watch(req, async (r) => {
 }, { immediate: true });
 
 watch(dir, (d) => { if (req.value) load(d); });
+watch(filter, () => (error.value = ""));
+// Filtering highlights the best match; with no filter nothing is highlighted
+// until the arrows move, so ↵ means "this folder".
 watch(listed, () => {
-  if (!listed.value.some((e) => e.name === selected.value)) selected.value = listed.value[0]?.name ?? "";
+  if (listed.value.some((e) => e.name === selected.value)) return;
+  selected.value = filter.value ? (listed.value[0]?.name ?? "") : "";
 });
 
+let loadSeq = 0;
 async function load(d: string) {
-  error.value = "";
+  const seq = ++loadSeq;
   try {
     // The Go backend serializes `isDir`; the older Rust payload used `is_dir`.
     const list = await invoke<{ name: string; is_dir?: boolean; isDir?: boolean }[]>("read_dir_shallow", { path: expand(d) });
+    if (seq !== loadSeq) return; // typed past this folder already
     entries.value = list
-      .filter((e) => !e.name.startsWith("."))
       .map((e) => ({ name: e.name, dir: !!(e.is_dir ?? e.isDir) }))
-      .filter((e) => e.dir || (fileMode.value && wanted(e.name)))
-      // Folders first, then files, each alphabetical.
-      .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
+      .filter((e) => e.dir || (fileMode.value && wanted(e.name)));
     missing.value = false;
-  } catch (e) {
+  } catch {
+    if (seq !== loadSeq) return;
     entries.value = [];
     missing.value = true;
-    error.value = String(e);
   }
-  selected.value = listed.value[0]?.name ?? "";
+  error.value = "";
+  selected.value = filter.value ? (listed.value[0]?.name ?? "") : "";
 }
 
 function move(step: 1 | -1) {
   const names = listed.value.map((e) => e.name);
   const idx = names.indexOf(selected.value);
-  const next = Math.max(0, Math.min(names.length - 1, idx + step));
+  const next = idx < 0 ? (step > 0 ? 0 : names.length - 1) : Math.max(0, Math.min(names.length - 1, idx + step));
   selected.value = names[next] ?? "";
+  nextTick(() => listEl.value?.querySelector(`[data-name="${CSS.escape(selected.value)}"]`)?.scrollIntoView({ block: "nearest" }));
 }
 
 function descend(name: string) {
   path.value = name === ".." ? parentOf(dir.value) : dir.value + name + "/";
+  selected.value = "";
   nextTick(() => inputEl.value?.focus());
 }
 
@@ -181,7 +217,25 @@ function enterSelected() {
   else if (e) path.value = dir.value + e.name; // complete the filename in the input
 }
 
-function parentOf(d: string) {
+// → at the end of the input walks into the highlighted folder (like ⇥).
+function onRight(e: KeyboardEvent) {
+  const el = inputEl.value;
+  if (!el || el.selectionStart !== path.value.length || !selected.value) return;
+  e.preventDefault();
+  enterSelected();
+}
+
+// ⌫ right after a "/" goes up a whole level instead of eating the slash.
+function onBackspace(e: KeyboardEvent) {
+  const el = inputEl.value;
+  if (!el || filter.value || el.selectionStart !== el.selectionEnd || el.selectionStart !== path.value.length) return;
+  if (dir.value === "/" || dir.value === "~/") return;
+  e.preventDefault();
+  descend("..");
+}
+
+function parentOf(d: string): string {
+  if (d === "~/") return home ? parentOf(home + "/") : "/";
   const trimmed = d.replace(/\/$/, "");
   const cut = trimmed.lastIndexOf("/");
   return cut <= 0 ? "/" : trimmed.slice(0, cut + 1);
@@ -220,14 +274,17 @@ function playPreview() {
 function onEnter(e?: KeyboardEvent) {
   if (e?.altKey && preview.value.kind === "audio") return playPreview();
   if ((e?.metaKey || e?.ctrlKey) && req.value?.allowCreate) return createAndChoose();
+  const sel = listed.value.find((x) => x.name === selected.value);
+  if (sel?.name === "..") return descend("..");
   if (fileMode.value) {
-    // Enter on a highlighted folder walks into it, which is what "↵" means when
-    // the row under the cursor is a folder.
-    const sel = listed.value.find((x) => x.name === selected.value);
-    if (sel?.dir && filter.value === "") return descend(sel.name);
-    return chooseFile(sel && !sel.dir ? sel.name : "");
+    // ↵ on a folder walks into it; on a file picks it.
+    if (sel?.dir) return descend(sel.name);
+    return chooseFile(sel ? sel.name : "");
   }
-  chooseDir(path.value);
+  if (target.value) return finish(target.value);
+  error.value = missing.value
+    ? (req.value?.allowCreate ? "no such folder — ⌘↵ creates it" : "no such folder")
+    : (req.value?.allowCreate ? `no “${filter.value}” here — ⌘↵ creates it` : `no “${filter.value}” here`);
 }
 
 async function createAndChoose() {
@@ -250,16 +307,6 @@ function chooseFile(name: string) {
   const abs = expand(target);
   if (req.value?.extensions.length && !wanted(abs)) {
     error.value = `needs one of: ${req.value.extensions.join(", ")}`;
-    return;
-  }
-  finish(abs);
-}
-
-function chooseDir(p: string) {
-  const abs = expand(p).replace(/\/$/, "");
-  if (!abs) return;
-  if (missing.value) {
-    error.value = req.value?.allowCreate ? "no such folder — ⌘↵ to create it" : "no such folder";
     return;
   }
   finish(abs);

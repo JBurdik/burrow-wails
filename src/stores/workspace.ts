@@ -166,6 +166,10 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   async function create(name: string, path: string): Promise<Workspace> {
+    // Picking a folder that already is a project opens it instead of failing on
+    // the UNIQUE path (the path picker badges such folders "project").
+    const existing = workspaces.value.find((w) => w.path.replace(/\/$/, "") === path.replace(/\/$/, ""));
+    if (existing) return existing;
     const ws = await invoke<Workspace>("create_workspace", { name, path });
     await load();
     return ws;

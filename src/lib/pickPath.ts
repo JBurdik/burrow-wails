@@ -48,6 +48,21 @@ export function pickFile(opts: { title?: string; start?: string; extensions?: st
   });
 }
 
+/**
+ * The picker's listing for a typed filter: prefix matches first, then
+ * substring matches, each folders-first and alphabetical. Dot-entries only show
+ * once the filter itself starts with "." (typing ".con" finds .config).
+ */
+export function rankEntries<T extends { name: string; dir: boolean }>(entries: T[], filter: string): T[] {
+  const f = filter.toLowerCase();
+  const byName = (a: T, b: T) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name);
+  const visible = entries.filter((e) => !e.name.startsWith(".") || f.startsWith("."));
+  if (!f) return [...visible].sort(byName);
+  const prefix = visible.filter((e) => e.name.toLowerCase().startsWith(f)).sort(byName);
+  const inner = visible.filter((e) => !e.name.toLowerCase().startsWith(f) && e.name.toLowerCase().includes(f)).sort(byName);
+  return [...prefix, ...inner];
+}
+
 export const IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico"];
 export const AUDIO_EXTS = ["wav", "mp3", "ogg", "m4a", "aac", "flac"];
 
