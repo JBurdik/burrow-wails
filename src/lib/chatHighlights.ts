@@ -1,4 +1,5 @@
 import type { ChatMessage } from "@/lib/chatTypes";
+import { parseDraft, type Draft } from "@/lib/draftBlock";
 
 // What a thread made and mentioned, lifted from its transcript for the
 // Highlights surface: files its tools wrote or edited, and the links in its
@@ -57,6 +58,27 @@ export function highlightLinks(messages: readonly ChatMessage[]): HighlightLink[
       if (seen.has(url) || url.length > 2000 || !/^https?:\/\/([^/:]+\.[^/:]+|localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(url)) continue;
       seen.add(url);
       out.push({ url, pr: /\/(pull|merge_requests|pullrequest)\/\d+/.test(url) });
+    }
+  }
+  return out;
+}
+
+const DRAFT_FENCE = /^```draft[^\n]*\n([\s\S]*?)\n```[ \t]*$/gm;
+
+/** ```draft blocks (draftBlock.ts) in the agent's replies, newest first, one per text.
+ *  `src` is the fence body, for renderDraft. */
+export function highlightDrafts(messages: readonly ChatMessage[]): { draft: Draft; src: string }[] {
+  const out: { draft: Draft; src: string }[] = [];
+  const seen = new Set<string>();
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role !== "assistant" || !m.text.includes("```draft")) continue;
+    // Newest first within a message too.
+    for (const hit of [...m.text.matchAll(DRAFT_FENCE)].reverse()) {
+      const draft = parseDraft(hit[1]);
+      if (!draft || seen.has(hit[1])) continue;
+      seen.add(hit[1]);
+      out.push({ draft, src: hit[1] });
     }
   }
   return out;

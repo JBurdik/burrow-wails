@@ -3,12 +3,14 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  PhCaretDown, PhCheckSquare, PhFile, PhGitCommit, PhGitPullRequest, PhGlobe, PhHandPalm, PhPushPin, PhSquare,
+  PhCaretDown, PhChatText, PhCheckSquare, PhFile, PhGitCommit, PhGitPullRequest, PhGlobe, PhHandPalm, PhPushPin, PhSquare,
   PhSparkle, PhUsersThree, PhX,
 } from "@phosphor-icons/vue";
 import { chatSession } from "@/lib/chatSession";
 import type { ChatMessage } from "@/lib/chatTypes";
-import { highlightFiles, highlightLinks, isReviewFile, shortPath } from "@/lib/chatHighlights";
+import DOMPurify from "dompurify";
+import { highlightDrafts, highlightFiles, highlightLinks, isReviewFile, shortPath } from "@/lib/chatHighlights";
+import { DRAFT_KINDS, copyDraftCard, renderDraft, type Draft } from "@/lib/draftBlock";
 import { useClaudeChatsStore } from "@/stores/claudeChats";
 import { childrenOf } from "@/stores/chatTree";
 
@@ -43,6 +45,17 @@ const asks = computed(() => (session.value?.turnNeeds?.needs === "you" ? session
 const allFiles = computed(() => highlightFiles(messages.value));
 const files = computed(() => allFiles.value.filter((f) => isReviewFile(f.path)));
 const links = computed(() => highlightLinks(messages.value));
+const drafts = computed(() => highlightDrafts(messages.value));
+// One draft open at a time, drawn as it will go out (the chat's ```draft card).
+const openDraft = ref<string | null>(null);
+const draftHtml = (src: string) => DOMPurify.sanitize(renderDraft(src) ?? "");
+function draftTitle(d: Draft): string {
+  return d.subject || d.to || d.body.split("\n").find((l) => l.trim())?.trim() || "";
+}
+function onDraftClick(e: MouseEvent) {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-cd-action]");
+  if (btn) void copyDraftCard(btn);
+}
 const children = computed(() => (props.chatId ? childrenOf(chats.sessions, props.chatId) : []));
 const pins = ref<Pin[]>([]);
 
@@ -63,7 +76,7 @@ async function loadPins() {
   const list = await invoke<Pin[]>("chat_pins_list", { chatId: id }).catch(() => []);
   if (id === props.chatId) pins.value = list ?? [];
 }
-watch(() => props.chatId, () => { ticked.clear(); void loadPins(); void loadStored(); }, { immediate: true });
+watch(() => props.chatId, () => { ticked.clear(); openDraft.value = null; void loadPins(); void loadStored(); }, { immediate: true });
 let off: (() => void) | undefined;
 void listen<{ chat_id: number }>("chat-pins-changed", (e) => { if (e.payload?.chat_id === props.chatId) void loadPins(); }).then((u) => (off = u));
 onBeforeUnmount(() => off?.());
@@ -86,7 +99,7 @@ function childLabel(status?: string): string {
   return "idle";
 }
 
-const empty = computed(() => !asks.value.length && !pins.value.length && !allFiles.value.length && !links.value.length && !children.value.length);
+const empty = computed(() => !asks.value.length && !pins.value.length && !allFiles.value.length && !links.value.length && !drafts.value.length && !children.value.length);
 </script>
 
 <template>
@@ -129,6 +142,25 @@ const empty = computed(() => !asks.value.length && !pins.value.length && !allFil
             </span>
             <button class="hl-x invisible group-hover:visible" title="Unpin" @click.stop="unpin(p)"><PhX :size="11" /></button>
           </div>
+        </template>
+      </template>
+
+      <!-- Drafts: messages / comments the agent wrote for the user to send -->
+      <template v-if="drafts.length">
+        <button class="hl-head" @click="toggleFold('drafts')">
+          <PhChatText :size="12" /> Drafts <span class="opacity-60">{{ drafts.length }}</span>
+          <PhCaretDown :size="10" class="ml-auto transition-transform" :class="folded.has('drafts') && '-rotate-90'" />
+        </button>
+        <template v-if="!folded.has('drafts')">
+          <template v-for="d in drafts" :key="d.src">
+            <button class="hl-row" :title="draftTitle(d.draft)" @click="openDraft = openDraft === d.src ? null : d.src">
+              <span class="shrink-0 text-[11px] text-muted-foreground">{{ DRAFT_KINDS[d.draft.kind].label }}</span>
+              <span class="min-w-0 flex-1 truncate text-left text-foreground">{{ draftTitle(d.draft) }}</span>
+              <PhCaretDown :size="10" class="shrink-0 transition-transform" :class="openDraft !== d.src && '-rotate-90'" />
+            </button>
+            <!-- eslint-disable-next-line vue/no-v-html -- sanitized -->
+            <div v-if="openDraft === d.src" class="hl-draft" @click="onDraftClick" v-html="draftHtml(d.src)" />
+          </template>
         </template>
       </template>
 
@@ -190,6 +222,14 @@ const empty = computed(() => !asks.value.length && !pins.value.length && !allFil
 </template>
 
 <style scoped>
+.hl {
+  --chat-surface: var(--bg-panel, #18181c);
+  --chat-border: var(--border, rgba(255, 255, 255, 0.08));
+  --chat-text: var(--text-primary, rgba(255, 255, 255, 0.88));
+  --chat-text-secondary: var(--text-secondary, rgba(255, 255, 255, 0.6));
+  --chat-info: var(--blue, #60a5fa);
+}
+.hl-draft { padding: 0 8px; }
 .hl-head { display: flex; width: 100%; align-items: center; gap: 6px; padding: 10px 10px 3px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
 .hl-head:hover { color: var(--text-secondary); }
 .hl-row { display: flex; width: 100%; align-items: center; gap: 7px; padding: 4px 10px; text-align: left; border-radius: 6px; }

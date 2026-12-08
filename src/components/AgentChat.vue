@@ -980,7 +980,7 @@ import {
 } from "@/lib/acpSettings";
 import TranscriptComments from "./review/TranscriptComments.vue";
 import SelectionBar from "./SelectionBar.vue";
-import { copyRich } from "@/lib/selectionCopy";
+import { copyDraftCard } from "@/lib/draftBlock";
 import TranscriptFeedbackBar from "./review/TranscriptFeedbackBar.vue";
 import { useTranscriptFeedback } from "@/composables/useTranscriptFeedback";
 import { insertQuote } from "@/lib/transcriptFeedback";
@@ -1051,16 +1051,6 @@ async function pressAction(btn: HTMLButtonElement) {
 
 // The questions form is v-html, so its clicks are delegated: selection state
 // lives in the DOM (aria-pressed) until Send reads it back.
-// ```draft card Copy (draftBlock.ts): the body's HTML + the plain text the
-// renderer stashed on the card.
-async function copyDraft(btn: HTMLButtonElement) {
-  const card = btn.closest<HTMLElement>(".cd");
-  if (!card) return;
-  await copyRich(card.querySelector(".cd-body")?.innerHTML ?? "", decodeURIComponent(card.dataset.cdPlain ?? "")).catch(() => {});
-  btn.textContent = "Copied";
-  setTimeout(() => { btn.textContent = "Copy"; }, 1500);
-}
-
 function onRichBlockClick(event: MouseEvent) {
   const target = event.target as HTMLElement;
   const ca = target.closest<HTMLButtonElement>("button.ca");
@@ -1075,7 +1065,7 @@ function onRichBlockClick(event: MouseEvent) {
   const sh = target.closest<HTMLElement>("[data-sh-action]");
   if (sh) { void runShellBlock(sh); return; }
   const cd = target.closest<HTMLButtonElement>("[data-cd-action]");
-  if (cd) { void copyDraft(cd); return; }
+  if (cd) { void copyDraftCard(cd); return; }
   const ch = target.closest<HTMLElement>("[data-ch-action]");
   if (ch) {
     pageView.value = { title: "HTML preview", path: "", html: decodeURIComponent(ch.closest<HTMLElement>(".cm-html")?.dataset.htmlSrc ?? "") };

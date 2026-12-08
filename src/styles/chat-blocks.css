@@ -108,12 +108,27 @@
 .co-compare { font-size: 12px; font-weight: 600; padding: 5px 14px; border-radius: 7px; border: 1px solid var(--chat-info); background: var(--chat-info); color: #fff; cursor: pointer; }
 .co-done { font-size: 11px; color: var(--chat-success); font-weight: 600; }
 
-/* ```draft card (draftBlock.ts): a Slack message / email drawn as it goes out. */
+/* ```draft card (draftBlock.ts): a message drawn as it goes out (Slack, email, Jira, Teams, GitHub). */
 .cd { margin: 8px 0; border: 1px solid var(--chat-border); border-radius: 10px; background: var(--chat-surface); overflow: hidden; }
 .cd-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--chat-border); }
 .cd-label { flex: 1; font-size: 11px; font-weight: 600; color: var(--chat-text-secondary); }
-.cd-copy { font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--chat-text-secondary); cursor: pointer; }
+.cd-dot { width: 7px; height: 7px; border-radius: 50%; margin-right: 3px; background: var(--chat-info); }
+.cd[data-cd-kind="slack"] .cd-dot { background: #e01e5a; }
+.cd[data-cd-kind="jira"] .cd-dot { background: #2684ff; }
+.cd[data-cd-kind="teams"] .cd-dot { background: #7b83eb; }
+.cd[data-cd-kind="github"] .cd-dot { background: var(--chat-text); }
+.cd-copy { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--chat-text-secondary); cursor: pointer; }
 .cd-copy:hover { border-color: var(--chat-border); color: var(--chat-text); }
 .cd-meta { display: flex; gap: 8px; padding: 4px 12px; font-size: 12px; color: var(--chat-text); border-bottom: 1px solid var(--chat-border); }
 .cd-meta span { min-width: 52px; color: var(--chat-text-secondary); }
 .cd-body { padding: 10px 12px; font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.cd-md > :first-child { margin-top: 0; }
+.cd-md > :last-child { margin-bottom: 0; }
+.cd-md p, .cd-md ul, .cd-md ol, .cd-md pre, .cd-md blockquote { margin: 0 0 8px; }
+.cd-md ul { list-style: disc; padding-left: 20px; }
+.cd-md ol { list-style: decimal; padding-left: 20px; }
+.cd-md code { font-size: 12px; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--chat-text) 8%, transparent); }
+.cd-md pre { padding: 8px; border-radius: 6px; overflow-x: auto; background: color-mix(in srgb, var(--chat-text) 6%, transparent); }
+.cd-md pre code { padding: 0; background: none; }
+.cd-md blockquote { padding-left: 10px; border-left: 3px solid var(--chat-border); color: var(--chat-text-secondary); }
+.cd-md a, .cd-body a { color: var(--chat-info); }

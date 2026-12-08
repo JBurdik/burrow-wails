@@ -173,7 +173,7 @@ gives a verb arg a full JSON schema for MCP (the CLI passes it as a JSON string;
 **Highlights** (`HighlightsSurface.vue`, RP surface `highlights`, `src/lib/chatHighlights.ts`, `chatpins.go`): one view
 of what the open thread made — its open asks (local ticks only), **pins** (`pin` verb, local, caller chat: a path
 resolved against `cwd` or an http(s) URL + note; table `chat_pins`, re-pin updates, ≤ 20, `chat-pins-changed`; wire
-`chat_pins_list` / `chat_pin_remove`; DeleteChat drops them), files its tools wrote/edited and links in its replies
+`chat_pins_list` / `chat_pin_remove`; DeleteChat drops them), files its tools wrote/edited, links and ```draft blocks (Slack / email / Jira / Teams / GitHub, drawn as they go out + Copy) in its replies
 (pure projections of the **loaded** transcript window), a Changes row → Diff surface, and its sub-agents. Sections fold
 (`burrow.highlights.folded`, global). Links: localhost → Browser surface, else the system browser. Files/links come from
 the whole stored transcript (`load_chat_messages`, once per thread) merged with the live tail. `pin --show` emits

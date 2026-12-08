@@ -181,7 +181,7 @@
             <div class="flex items-center gap-4 s-row">
               <div class="flex flex-1 min-w-0 flex-col gap-0.5">
                 <span class="text-[13px] font-medium text-foreground">Draft blocks (experiment)</span>
-                <span class="text-[11px] text-muted-foreground">A Slack message or an email the agent drafts in a ```draft block is shown the way it will go out, with Copy.</span>
+                <span class="text-[11px] text-muted-foreground">A message the agent drafts in a ```draft block (Slack, email, Jira, Teams, GitHub) is shown the way it will go out, with Copy.</span>
               </div>
               <Switch :checked="ui.draftBlocks" @update:checked="(v: boolean) => ui.draftBlocks = v" />
             </div>

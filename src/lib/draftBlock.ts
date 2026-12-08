@@ -1,13 +1,29 @@
 // ```draft blocks (uiPrefs.draftBlocks, docs/plans/013-threadbear-borrow.md §4):
-// a Slack message or an email the agent wrote for the user, drawn the way it
-// will go out, with a Copy button (rich + plain). First line of the fence is
-// JSON `{"kind":"slack"|"email","to"?,"subject"?}`, the rest is the message.
+// a message the agent wrote for the user to send (Slack, email, Jira / GitHub
+// comment, Teams), drawn the way it will go out, with a Copy button (rich +
+// plain). First line of the fence is JSON `{"kind", "to"?, "subject"?}`, the
+// rest is the message. Slack is Slack's mrkdwn, email plain text, the others
+// markdown. Highlights lists every draft of the thread (chatHighlights.ts).
 // Anything else (bad JSON, unknown kind, empty body) returns null and stays an
 // ordinary code block; chatBlocks.ts only calls this for a closed fence.
 
+import { Marked } from "marked";
 import { escapeHtml } from "@/lib/chatBlocks";
+import { copyRich } from "@/lib/selectionCopy";
 
-export interface Draft { kind: "slack" | "email"; to?: string; subject?: string; body: string }
+export const DRAFT_KINDS = {
+  slack: { label: "Slack message", to: "To" },
+  email: { label: "Email", to: "To" },
+  jira: { label: "Jira comment", to: "Issue" },
+  teams: { label: "Teams message", to: "To" },
+  github: { label: "GitHub comment", to: "On" },
+} as const;
+export type DraftKind = keyof typeof DRAFT_KINDS;
+
+export interface Draft { kind: DraftKind; to?: string; subject?: string; body: string }
+
+// Jira / Teams / GitHub drafts are markdown; raw HTML in them stays text.
+const mdMarked = new Marked({ gfm: true, breaks: true, renderer: { html: (t) => escapeHtml(t.text) } });
 
 export function parseDraft(text: string): Draft | null {
   const nl = text.indexOf("\n");
@@ -16,10 +32,10 @@ export function parseDraft(text: string): Draft | null {
   try { head = JSON.parse(text.slice(0, nl)); } catch { return null; }
   if (!head || typeof head !== "object" || Array.isArray(head)) return null;
   const h = head as Record<string, unknown>;
-  if (h.kind !== "slack" && h.kind !== "email") return null;
+  if (typeof h.kind !== "string" || !Object.prototype.hasOwnProperty.call(DRAFT_KINDS, h.kind)) return null;
   const body = text.slice(nl + 1).replace(/\s+$/, "");
   if (!body.trim()) return null;
-  const draft: Draft = { kind: h.kind, body };
+  const draft: Draft = { kind: h.kind as DraftKind, body };
   if (typeof h.to === "string" && h.to.trim()) draft.to = h.to.trim();
   if (typeof h.subject === "string" && h.subject.trim()) draft.subject = h.subject.trim();
   return draft;
@@ -83,21 +99,38 @@ function emailLine(line: string): string {
 export function draftContent(d: Draft): { html: string; plain: string } {
   const lines = d.body.split("\n");
   if (d.kind === "email") return { html: lines.map(emailLine).join("<br>"), plain: d.body };
+  if (d.kind !== "slack") return { html: (mdMarked.parse(d.body) as string).trim(), plain: d.body };
   return {
     html: lines.map((l) => slackLine(l, true)).join("<br>"),
     plain: lines.map((l) => slackLine(l, false)).join("\n"),
   };
 }
 
+// Phosphor "copy" (regular): the card is an HTML string, not a component.
+const COPY_ICON = '<svg width="12" height="12" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"/></svg>';
+
 export function renderDraft(text: string): string | null {
   const d = parseDraft(text);
   if (!d) return null;
   const { html, plain } = draftContent(d);
-  const meta = d.kind === "email"
-    ? [d.to && `<div class="cd-meta"><span>To</span>${emailLine(d.to)}</div>`, d.subject && `<div class="cd-meta"><span>Subject</span>${escapeHtml(d.subject)}</div>`].filter(Boolean).join("")
-    : "";
-  return `<div class="cd" data-cd-plain="${encodeURIComponent(plain)}">`
-    + `<div class="cd-head"><span class="cd-label">${d.kind === "slack" ? "Slack draft" : "Email draft"}</span>`
-    + `<button type="button" class="cd-copy" data-cd-action="copy" title="Copy with its formatting">Copy</button></div>`
-    + `${meta}<div class="cd-body">${html}</div></div>`;
+  const k = DRAFT_KINDS[d.kind];
+  const meta = [
+    d.to && `<div class="cd-meta"><span>${k.to}</span>${d.kind === "email" ? emailLine(d.to) : escapeHtml(d.to)}</div>`,
+    d.subject && `<div class="cd-meta"><span>Subject</span>${escapeHtml(d.subject)}</div>`,
+  ].filter(Boolean).join("");
+  return `<div class="cd" data-cd-kind="${d.kind}" data-cd-plain="${encodeURIComponent(plain)}">`
+    + `<div class="cd-head"><span class="cd-dot"></span><span class="cd-label">${k.label}</span>`
+    + `<button type="button" class="cd-copy" data-cd-action="copy" title="Copy with its formatting">${COPY_ICON}<span class="cd-copy-label">Copy</span></button></div>`
+    + `${meta}<div class="cd-body${d.kind === "slack" || d.kind === "email" ? "" : " cd-md"}">${html}</div></div>`;
+}
+
+/** Copy button of a rendered card: the body's HTML + the plain text stashed on the card. */
+export async function copyDraftCard(btn: HTMLElement): Promise<void> {
+  const card = btn.closest<HTMLElement>(".cd");
+  if (!card) return;
+  await copyRich(card.querySelector(".cd-body")?.innerHTML ?? "", decodeURIComponent(card.dataset.cdPlain ?? "")).catch(() => {});
+  const label = btn.querySelector(".cd-copy-label");
+  if (!label) return;
+  label.textContent = "Copied";
+  setTimeout(() => { label.textContent = "Copy"; }, 1500);
 }
