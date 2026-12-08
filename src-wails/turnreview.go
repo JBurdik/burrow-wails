@@ -16,13 +16,9 @@ func (a *App) WorkingTreeDiff(cwd string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	base := "HEAD"
-	if !runGitEnv(cwd, nil, "rev-parse", "--verify", "HEAD").Success {
-		empty := runGitEnv(cwd, nil, "mktree")
-		if !empty.Success {
-			return "", gitErr(empty)
-		}
-		base = strings.TrimSpace(empty.Stdout)
+	base, err := headOrEmptyTree(cwd)
+	if err != nil {
+		return "", err
 	}
 	out := runGitEnv(cwd, nil, "diff", "--no-ext-diff", "--no-color", base, tree)
 	if !out.Success {

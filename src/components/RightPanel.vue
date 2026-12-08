@@ -443,6 +443,7 @@
           :value="diffScopeKey"
           @change="onDiffScopeChange(($event.target as HTMLSelectElement).value)"
         >
+          <option value="since-review">Since review</option>
           <option value="last-turn">Last turn</option>
           <option value="workspace">Uncommitted</option>
           <option value="branch">Branch changes</option>
@@ -467,15 +468,26 @@
       </div>
       <div v-else-if="diffScope.kind === 'last-turn' && !lastTurn" class="p-4 text-center text-[11px] leading-relaxed text-muted-foreground">{{ reviewSubject ? "No completed turn in this thread yet." : "Open an agent thread to review its last turn." }}</div>
       <template v-else>
-        <div v-if="diffScope.kind === 'last-turn' && lastTurn" class="shrink-0 truncate border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground" :title="lastTurn.label">{{ lastTurn.label || 'Last completed turn' }}</div>
+        <div v-if="diffScope.kind === 'since-review' && sinceReview" class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-[10px] text-muted-foreground">
+          <span v-if="unsentWarning" class="min-w-0 flex-1 truncate text-warning" role="alert">{{ unsentWarning }} unsent note{{ unsentWarning === 1 ? "" : "s" }} — send them first?</span>
+          <span v-else class="min-w-0 flex-1 truncate">{{ sinceReviewLabel }}</span>
+          <button v-if="unsentWarning" class="shrink-0 rounded-[var(--radius-nav)] px-1.5 py-0.5 hover:bg-hover hover:text-foreground" @click="unsentWarning = 0">Cancel</button>
+          <button v-if="sinceReview.headMoved" class="shrink-0 rounded-[var(--radius-nav)] px-1.5 py-0.5 hover:bg-hover hover:text-foreground" title="A commit, pull or checkout happened since your review. Compare with HEAD instead." @click="resetReviewMark">Reset to HEAD</button>
+          <button class="flex shrink-0 items-center gap-1 rounded-[var(--radius-nav)] px-1.5 py-0.5 text-secondary-foreground hover:bg-hover hover:text-foreground disabled:opacity-50" title="Everything shown here counts as read; later changes will show up" :disabled="scopedDiffLoading || markingReviewed || !scopedDiff" @click="markReviewed"><PhCheck :size="11" />{{ unsentWarning ? "Mark anyway" : "Mark reviewed" }}</button>
+        </div>
+        <div v-else-if="diffScope.kind === 'last-turn' && lastTurn" class="shrink-0 truncate border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground" :title="lastTurn.label">{{ lastTurn.label || 'Last completed turn' }}</div>
         <div v-else-if="diffScope.kind === 'branch' && branchBase" class="shrink-0 truncate border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground" :title="branchBase">Committed changes since {{ branchBase }}</div>
         <DiffTab
+          ref="diffTabRef"
           :diff="scopedDiff"
           :diff-file="diffScopeKey"
           :diff-staged="false"
           :workspace-id="props.workspaceId"
           :review-key="`${props.cwd}:${reviewSubject}:${diffScopeKey}:${diffScope.kind === 'last-turn' ? lastTurn?.id : diffScope.kind === 'branch' ? branchBase : ''}`"
           :send-batch-notes="sendPanelNotes"
+          v-model:note-target="noteTarget"
+          :note-targets="noteTargets"
+          :on-screen-label="onScreenNoteLabel"
           compact
         />
       </template>
@@ -712,6 +724,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, inject, provide, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { newClientId } from "@/lib/offline";
 import { listen } from "@tauri-apps/api/event";
 import {
   PhFiles, PhGitBranch, PhGitCommit,
@@ -764,7 +777,8 @@ import { compact } from "@/lib/viewport";
 import { useUIStore } from "@/stores/ui";
 import SubagentProfilePicker from "@/components/agents/SubagentProfilePicker.vue";
 import DiffTab from "./DiffTab.vue";
-import { fetchReviewDiff, type ReviewDiffScope, type TurnReview } from "@/lib/reviewDiff";
+import { fetchReviewDiff, type ReviewDiffScope, type SinceReview, type TurnReview } from "@/lib/reviewDiff";
+import { PhCheck } from "@phosphor-icons/vue";
 import { useTurnReviewRefresh } from "@/composables/useTurnReviewRefresh";
 import BrowserPane from "./BrowserPane.vue";
 import XTerm from "./XTerm.vue";
@@ -1029,7 +1043,7 @@ function openPanelSurface(id: string, workspaceId: number) {
   openIn(layoutFor(workspaceId), id);
 }
 function wsUi(id: number): WsUiState {
-  return (wsUiStates[id] ??= { diffScope: { kind: "workspace" }, openChildId: null, docPath: storedDoc(id), files: storedFiles(id) });
+  return (wsUiStates[id] ??= { diffScope: { kind: "since-review" }, openChildId: null, docPath: storedDoc(id), files: storedFiles(id) });
 }
 // ── Layout: two stacked panes per workspace, persisted per device ─────────────
 const PANES = [0, 1] as const;
@@ -1155,6 +1169,36 @@ const scopedDiff = ref("");
 const scopedDiffLoading = ref(false);
 const scopedDiffError = ref("");
 const lastTurn = ref<TurnReview | null>(null);
+const sinceReview = ref<SinceReview | null>(null);
+const markingReviewed = ref(false);
+const diffTabRef = ref<{ pendingCount: () => number } | null>(null);
+const unsentWarning = ref(0);
+const sinceReviewLabel = computed(() => {
+  const r = sinceReview.value;
+  if (!r?.mark) return "Not reviewed yet: all uncommitted changes";
+  const files = scopedDiff.value.match(/^diff --git /gm)?.length ?? 0;
+  const at = new Date(r.mark.markedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return `Reviewed ${at} · ${files ? `${files} file${files === 1 ? "" : "s"} changed since` : "nothing new"}${r.headMoved ? " · HEAD moved" : ""}`;
+});
+async function markReviewed() {
+  const tree = sinceReview.value?.tree;
+  if (!tree || !props.cwd) return;
+  const unsent = diffTabRef.value?.pendingCount() ?? 0;
+  if (unsent && !unsentWarning.value) { unsentWarning.value = unsent; return; }
+  unsentWarning.value = 0;
+  markingReviewed.value = true;
+  try {
+    await invoke("mark_reviewed", { cwd: props.cwd, tree });
+    await loadScopedDiff(true);
+  } catch (e) { scopedDiffError.value = String(e); }
+  finally { markingReviewed.value = false; }
+}
+async function resetReviewMark() {
+  try {
+    await invoke("clear_review_mark", { cwd: props.cwd });
+    await loadScopedDiff(true);
+  } catch (e) { scopedDiffError.value = String(e); }
+}
 let diffRequest = 0;
 // Branch base is auto-detected per workspace (git.ts has no default-branch
 // concept), so it lives here rather than in a store; a manual pick overrides
@@ -1164,7 +1208,40 @@ const manualBranchBase = ref("");
 const showHistory = ref(false);
 const activeTerm = inject<() => any>('activeTerm', () => undefined);
 const reviewSubject = computed<string>(() => activeTerm()?.reviewSubject ?? (activeChatId.value ? `chat:${activeChatId.value}` : ""));
+// Who "Send N notes" goes to: "" follows the thread on screen, else a chat id
+// from this project — the reviewed changes may be another thread's work.
+const noteTarget = ref("");
+watch(() => props.workspaceId, () => { noteTarget.value = ""; });
+const noteTargets = computed(() => {
+  if (props.workspaceId == null) return [];
+  const rows = chats.sessionsForWs(props.workspaceId).map((s) => ({ value: String(s.id), label: s.title }));
+  for (const c of childList.value) if (!c.archivedAt && c.kind !== "side") rows.push({ value: String(c.id), label: `↳ ${c.title}` });
+  rows.push({ value: "new", label: "New thread" });
+  return rows;
+});
+const NEW_THREAD_NOTES = "Fix these review notes on the uncommitted changes in this repository. "
+  + "File:line refers to the current working tree.\n\n";
+const onScreenNoteLabel = computed(() => {
+  const s = reviewSubject.value;
+  return s.startsWith("chat:") ? chatTitle(Number(s.slice(5))) : s ? "terminal tab" : "";
+});
 async function sendPanelNotes(markdown: string): Promise<boolean> {
+  const ws = props.workspaceId;
+  try {
+    if (noteTarget.value === "new" && ws != null) {
+      const chat = await chats.create(ws);
+      await invoke("chat_submit", { chatId: chat.id, text: NEW_THREAD_NOTES + markdown, images: [], clientId: newClientId() });
+      noteTarget.value = String(chat.id); // follow-up notes go to the same thread
+      terminalTabs.openChat(ws, chat.id);
+      return true;
+    }
+    // A picked thread archived meanwhile drops out of the list: fall back to the one on screen.
+    if (noteTarget.value && noteTargets.value.some((t) => t.value === noteTarget.value)) {
+      // chat_submit: a running turn gets the notes queued, not steered in mid-turn.
+      await invoke("chat_submit", { chatId: Number(noteTarget.value), text: markdown, images: [], clientId: newClientId() });
+      return true;
+    }
+  } catch { return false; }
   return await activeTerm()?.sendReviewNotes(markdown) ?? false;
 }
 
@@ -1622,7 +1699,7 @@ function onDiffScopeChange(v: string) {
     const id = Number(v.slice(5));
     if (!Number.isInteger(id) || !checkpoints.value.some((cp) => cp.id === id)) return;
     diffScope.value = { kind: "turn", checkpointId: id };
-  } else if (v === "workspace" || v === "branch" || v === "last-turn") {
+  } else if (v === "since-review" || v === "workspace" || v === "branch" || v === "last-turn") {
     diffScope.value = { kind: v };
   }
 }
@@ -1644,6 +1721,7 @@ async function loadScopedDiff(preserveCurrent = false) {
     scopedDiff.value = "";
     branchBase.value = "";
     lastTurn.value = null;
+    sinceReview.value = null;
   }
   scopedDiffError.value = "";
   scopedDiffLoading.value = true;
@@ -1657,6 +1735,8 @@ async function loadScopedDiff(preserveCurrent = false) {
     scopedDiff.value = result.diff;
     branchBase.value = result.base;
     lastTurn.value = result.turn;
+    sinceReview.value = result.review;
+    unsentWarning.value = 0;
     if (scope.kind === "branch" && !result.base) await git.fetchBranches();
   } catch (error) {
     if (isCurrent()) scopedDiffError.value = `Could not load changes: ${error}`;

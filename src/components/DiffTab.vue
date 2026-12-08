@@ -7,6 +7,17 @@
       <button v-if="review.fileCount.value > 1" class="shrink-0 rounded border border-border bg-transparent px-1.5 py-0.5 text-[10px] text-secondary-foreground hover:bg-hover hover:text-foreground" @click="toggleAll">
         {{ allCollapsed ? "Expand all" : "Collapse all" }}
       </button>
+      <select
+        v-if="noteTargets"
+        aria-label="Send notes to"
+        title="Which thread gets the notes"
+        class="min-w-0 max-w-[12rem] shrink truncate rounded border border-border bg-transparent px-1 py-0.5 text-[10px] text-secondary-foreground outline-none hover:border-muted-foreground"
+        :value="noteTarget ?? ''"
+        @change="emit('update:noteTarget', ($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">→ {{ onScreenLabel ? `${onScreenLabel} (on screen)` : "thread on screen" }}</option>
+        <option v-for="t in noteTargets" :key="t.value" :value="t.value">→ {{ t.label }}</option>
+      </select>
       <button
         class="shrink-0 rounded border border-border bg-transparent px-1.5 py-0.5 text-[10px] text-secondary-foreground hover:bg-hover hover:text-foreground disabled:opacity-40"
         :disabled="pendingNotes.length === 0 || sendingBatch || !sendBatchNotes"
@@ -71,7 +82,13 @@ const props = defineProps<{
   reviewKey?: string;
   compact?: boolean;
   sendBatchNotes?: (markdown: string) => Promise<boolean>;
+  // Optional "send to" picker; "" = whoever sendBatchNotes resolves on its own.
+  noteTargets?: { value: string; label: string }[];
+  noteTarget?: string;
+  onScreenLabel?: string;
 }>();
+const emit = defineEmits<{ "update:noteTarget": [value: string] }>();
+defineExpose({ pendingCount: () => pendingNotes.value.length });
 
 const containerRef = ref<HTMLElement | null>(null);
 const review = useDiffReview(() => props.reviewKey ?? `workspace:${props.workspaceId ?? "none"}:${props.diffFile}`);

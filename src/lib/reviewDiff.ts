@@ -1,4 +1,5 @@
 export type ReviewDiffScope =
+  | { kind: "since-review" }
   | { kind: "workspace" }
   | { kind: "branch" }
   | { kind: "last-turn" }
@@ -13,16 +14,23 @@ export interface TurnReview {
   settledAt: number;
 }
 
+export interface ReviewMark { cwd: string; tree: string; head: string; markedAt: number }
+export interface SinceReview { tree: string; mark: ReviewMark | null; headMoved: boolean }
+
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
 export async function fetchReviewDiff(
   options: { cwd: string; scope: ReviewDiffScope; subjectId: string; checkpointCommit?: string; manualBase?: string },
   invoke: Invoke,
-): Promise<{ diff: string; base: string; turn: TurnReview | null }> {
+): Promise<{ diff: string; base: string; turn: TurnReview | null; review: SinceReview | null }> {
   const { cwd, scope, subjectId, checkpointCommit, manualBase } = options;
-  const result = { diff: "", base: "", turn: null as TurnReview | null };
+  const result = { diff: "", base: "", turn: null as TurnReview | null, review: null as SinceReview | null };
   if (!cwd) return result;
-  if (scope.kind === "workspace") {
+  if (scope.kind === "since-review") {
+    const { diff, ...review } = await invoke<SinceReview & { diff: string }>("reviewed_diff", { cwd });
+    result.diff = diff;
+    result.review = review;
+  } else if (scope.kind === "workspace") {
     result.diff = await invoke<string>("working_tree_diff", { cwd });
   } else if (scope.kind === "last-turn") {
     if (subjectId) {

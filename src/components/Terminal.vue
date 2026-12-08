@@ -207,6 +207,7 @@ import { useClaudeChatsStore } from "@/stores/claudeChats";
 import { useProvidersStore } from "@/stores/providers";
 import { providerIdForCommand } from "@/lib/providers";
 import { invoke } from "@tauri-apps/api/core";
+import { newClientId } from "@/lib/offline";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import XTerm from "./XTerm.vue";
 import PtyPermissionBanner from "./PtyPermissionBanner.vue";
@@ -225,7 +226,6 @@ import { type Leaf, type TreeNode, type SplitNode } from "./TerminalSplitView.vu
 import { nextPtyId, initPtyCounter } from "@/lib/ptyId";
 import { spinnerFrame } from "@/lib/spinner";
 import { dropChatSession } from "@/lib/chatSession";
-import { perform } from "@/lib/controlBridge";
 import { router } from "@/router";
 import { configReady } from "@/lib/config";
 import { playSound } from "@/lib/sounds";
@@ -1232,7 +1232,7 @@ async function sendBatchNotes(markdown: string, diffOwnerPtyId: number | undefin
   if (!target) return false;
   try {
     if (target.type === "chat") {
-      await perform("chat_send", { chatId: target.chatId, text: markdown });
+      await invoke("chat_submit", { chatId: target.chatId, text: markdown, images: [], clientId: newClientId() });
     } else {
       await invoke("write_pty", {
         id: target.ptyId,
@@ -1952,7 +1952,8 @@ async function sendReviewNotes(markdown: string): Promise<boolean> {
   if (!subject) return false;
   try {
     const id = Number(subject.split(":")[1]);
-    if (subject.startsWith("chat:")) await perform("chat_send", { chatId: id, text: markdown });
+    // chat_submit, not chat_send: a running turn gets the notes queued, not steered in.
+    if (subject.startsWith("chat:")) await invoke("chat_submit", { chatId: id, text: markdown, images: [], clientId: newClientId() });
     else await invoke("write_pty", { id, data: Array.from(new TextEncoder().encode(markdown + "\n")) });
     return true;
   } catch { return false; }

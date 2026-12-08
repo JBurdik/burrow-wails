@@ -147,6 +147,7 @@ func migrate(db *sql.DB) error {
 	stmts = append(stmts, diffCommentsSchema()...)
 	stmts = append(stmts, orchSchema()...)
 	stmts = append(stmts, turnAuditSchema()...)
+	stmts = append(stmts, reviewMarksSchema()...)
 	stmts = append(stmts, chatSchedulesSchema()...)
 	stmts = append(stmts, chatPinsSchema()...)
 	stmts = append(stmts, chatActionsSchema()...)

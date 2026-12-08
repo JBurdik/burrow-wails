@@ -474,6 +474,8 @@ export const useGitStore = defineStore("git", () => {
         }
       }
       await runGit(dir, ["commit", "-m", msg]);
+      // Committing what you saw counts as a review: "Since review" restarts from HEAD.
+      invoke("clear_review_mark", { cwd: dir }).catch(() => {});
       commitMsg.value = "";
       diff.value = "";
       diffFile.value = null;

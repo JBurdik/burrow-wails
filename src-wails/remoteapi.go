@@ -298,6 +298,9 @@ var remoteAllowed = map[string]remoteCmd{
 	"settle_turn_audit":  {Method: "SettleTurnAudit", Args: []string{"subjectId", "state"}, Scope: scopeOrchOperate},
 	"last_turn_audit":    {Method: "LastTurnAudit", Args: []string{"cwd", "subjectId"}, Scope: scopeOrchRead},
 	"working_tree_diff":  {Method: "WorkingTreeDiff", Args: []string{"cwd"}, Scope: scopeOrchRead},
+	"reviewed_diff":      {Method: "ReviewedDiffSince", Args: []string{"cwd"}, Scope: scopeOrchRead},
+	"mark_reviewed":      {Method: "MarkReviewed", Args: []string{"cwd", "tree"}, Scope: scopeOrchOperate},
+	"clear_review_mark":  {Method: "ClearReviewMark", Args: []string{"cwd"}, Scope: scopeOrchOperate},
 
 	// Branch diff — diff against the repo's default/upstream branch (git.go)
 	"branch_diff_base": {Method: "BranchDiffBase", Args: []string{"cwd"}, Scope: scopeOrchRead},

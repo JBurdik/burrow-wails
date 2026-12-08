@@ -17,4 +17,12 @@ describe("review comparisons", () => {
     const invoke = vi.fn().mockResolvedValue({ stdout: "", stderr: "unknown revision", code: 128 });
     await expect(fetchReviewDiff({ cwd: "/repo", scope: { kind: "branch" }, subjectId: "", manualBase: "missing" }, invoke)).rejects.toThrow("unknown revision");
   });
+
+  it("since-review hands back the shown tree so Mark reviewed marks exactly that", async () => {
+    const invoke = vi.fn().mockResolvedValue({ diff: "d", tree: "abc", mark: null, headMoved: false });
+    const result = await fetchReviewDiff({ cwd: "/repo", scope: { kind: "since-review" }, subjectId: "" }, invoke);
+    expect(invoke).toHaveBeenCalledWith("reviewed_diff", { cwd: "/repo" });
+    expect(result.diff).toBe("d");
+    expect(result.review).toEqual({ tree: "abc", mark: null, headMoved: false });
+  });
 });
