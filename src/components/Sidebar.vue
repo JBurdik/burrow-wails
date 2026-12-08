@@ -563,7 +563,7 @@
         <p class="text-[12.5px] leading-[1.6] text-foreground">{{ confirmDialog.message }}</p>
         <div class="flex justify-end gap-2">
           <button class="flex items-center gap-[5px] rounded-md border border-border bg-hover px-3.5 py-1.5 text-xs text-secondary-foreground hover:border-[#444] hover:text-foreground" @click="confirmDialog = null">Cancel</button>
-          <button class="flex items-center gap-[5px] rounded-md border-0 bg-destructive px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90" v-focus @click="runConfirm">Delete</button>
+          <button class="flex items-center gap-[5px] rounded-md border-0 bg-destructive px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90" v-focus @click="runConfirm">{{ confirmDialog.label ?? "Delete" }}</button>
         </div>
       </div>
     </div>
@@ -795,6 +795,7 @@ import {
 } from "@/lib/sidebarGroups";
 import { useKeybindingsStore } from "@/stores/keybindings";
 import { childrenOf, activeChatIdFor } from "@/stores/chatTree";
+import { useChatAttentionStore } from "@/stores/chatAttention";
 import { toggleTabSettled } from "@/lib/settledTabs";
 import { archiveNotice, inboxZero } from "@/lib/archiveFlow";
 import { flyToShelf } from "@/lib/archiveFlight";
@@ -811,6 +812,7 @@ const store = useWorkspaceStore();
 const termTabs = useTerminalTabsStore();
 const canOpenWindows = canOpenWindowsFn;
 const chats = useClaudeChatsStore();
+const attention = useChatAttentionStore();
 const snoozedUntilOf = (chatId: number | null | undefined) =>
   (chatId != null && chats.sessions.find((s) => s.id === chatId)?.snoozedUntil) || 0;
 // Linked PR glyph (chatpr.go): state as last refreshed, no polling.
@@ -1224,7 +1226,7 @@ const settledChatsVisible = computed(() => filteredSettled.value.slice(0, settle
 // Confirm dialogs focus their action, so Enter confirms and Esc (bubbling to
 // the overlay) cancels without reaching for the mouse.
 const vFocus = { mounted: (el: HTMLElement) => el.focus() };
-const confirmDialog = ref<{ message: string; onConfirm: () => void } | null>(null);
+const confirmDialog = ref<{ message: string; onConfirm: () => void; label?: string } | null>(null);
 function runConfirm() {
   confirmDialog.value?.onConfirm();
   confirmDialog.value = null;
@@ -1285,17 +1287,38 @@ function deleteThread(wsId: number, tab: TabSummary) {
 // ponytail: an Undo landing before archive()'s process stop resolves gets
 // re-archived by it; 8 s window vs a stop of a few ms, not worth a lock.
 function closeTab(wsId: number, tab: TabSummary) {
-  termTabs.close(wsId, tab.id);
-  if (!tab.isChat || tab.chatId == null) return;
+  if (!tab.isChat || tab.chatId == null) return termTabs.close(wsId, tab.id);
   const chatId = tab.chatId;
-  notif.push({
-    type: "info",
-    title: `Archived “${tab.title}”`,
-    duration: 8000,
-    action: { label: "Undo", run: () => termTabs.openChat(wsId, chatId) },
+  guardSubagents(chatId, () => {
+    // archive() cascades onto the children; Undo brings them back with the thread.
+    const kids = childrenOf(chats.sessions, chatId).map((c) => c.id);
+    termTabs.close(wsId, tab.id);
+    notif.push({
+      type: "info",
+      title: `Archived “${tab.title}”`,
+      duration: 8000,
+      action: { label: "Undo", run: () => { termTabs.openChat(wsId, chatId); for (const id of kids) chats.unarchive(id); } },
+    });
   });
 }
+// Archiving a thread closes its sub-agents. Finished ones go quietly; a working
+// one is about to be stopped, so that alone asks first.
+const IN_FLIGHT = new Set(["running", "waiting_input", "waiting_approval"]);
+function guardSubagents(chatId: number | null | undefined, run: () => void) {
+  const busy = chatId == null ? 0
+    : childrenOf(chats.sessions, chatId).filter((c) => IN_FLIGHT.has(attention.phaseFor(c.id)?.state ?? "")).length;
+  if (!busy) return run();
+  confirmDialog.value = {
+    message: `${busy} sub-agent${busy === 1 ? " is" : "s are"} still working. Archiving the thread stops ${busy === 1 ? "it" : "them"}.`,
+    label: "Archive",
+    onConfirm: run,
+  };
+}
 function toggleSettled(tab: TabSummary, wsId: number) {
+  if (tab.settled || !tab.isChat) return settleRow(tab, wsId);
+  guardSubagents(tab.chatId, () => settleRow(tab, wsId));
+}
+function settleRow(tab: TabSummary, wsId: number) {
   // Archiving the thread on screen moves on to the next Inbox thread, or to
   // the composer saying the Inbox is empty. Archiving any other row is a
   // background action: the view must not move.
@@ -1306,10 +1329,15 @@ function toggleSettled(tab: TabSummary, wsId: number) {
   // Picked before settling: the row's place in the Inbox is gone after.
   const next = !wasSettled && wasFocused ? nextInboxRow(`${wsId}:${tab.id}`) : null;
   if (!wasSettled) flyIfOpen(wsId, tab, "archived");
+  let closedKids: number[] = [];
   if (tab.isChat) {
     if (tab.chatId == null) return;
     if (wasSettled) chats.unsettle(tab.chatId);
-    else chats.settle(tab.chatId);
+    else {
+      chats.settle(tab.chatId);
+      closedKids = childrenOf(chats.sessions, tab.chatId).map((c) => c.id);
+      for (const id of closedKids) void chats.archive(id);
+    }
   } else {
     toggleTabSettled(wsId, tab.id);
   }
@@ -1320,6 +1348,7 @@ function toggleSettled(tab: TabSummary, wsId: number) {
     undo: () => {
       if (tab.isChat && tab.chatId != null) chats.unsettle(tab.chatId, prev);
       else toggleTabSettled(wsId, tab.id);
+      for (const id of closedKids) chats.unarchive(id);
       if (wasFocused) void router.push(route);
     },
   };

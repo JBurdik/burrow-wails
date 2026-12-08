@@ -560,7 +560,7 @@
                 class="absolute inset-0 flex items-center justify-center rounded-[var(--radius-nav)] text-muted-foreground opacity-0 pointer-events-none transition-opacity hover:bg-hover hover:text-destructive group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
                 :title="`Close ${child.title}`"
                 :aria-label="`Close ${child.title}`"
-                @click.stop="askCloseChild(child.id)"
+                @click.stop="closeChild(child.id)"
               ><PhX :size="11" /></button>
             </span>
           </div>
@@ -682,24 +682,6 @@
       </div>
     </div>
 
-    <!-- Closing a sub-agent deletes it: an archived child would be reachable
-         from nowhere (archivedSessionsForWs filters children out), so it asks
-         rather than hiding the work somewhere the user cannot get it back. -->
-    <div class="fixed inset-0 z-[100] flex items-center justify-center bg-black/60" v-if="closeChildId !== null" @click.self="closeChildId = null" @keydown.esc="closeChildId = null">
-      <div class="flex w-[400px] flex-col gap-3 rounded-[10px] border border-border bg-[var(--bg-dropdown)] p-6">
-        <h3 class="text-sm font-semibold text-foreground">Close this sub-agent?</h3>
-        <p class="m-0 text-[12px] leading-relaxed text-muted-foreground">
-          <span class="text-secondary-foreground">{{ chatTitle(closeChildId) }}</span> and its transcript are deleted, and its
-          agent is stopped if it is still working. What it already reported stays in this thread.
-        </p>
-        <div class="flex justify-end gap-2">
-          <button class="flex items-center gap-[5px] rounded-md border border-border bg-hover px-3.5 py-1.5 text-xs text-secondary-foreground hover:border-[#444] hover:text-foreground" @click="closeChildId = null">Cancel</button>
-          <button class="flex items-center gap-[5px] rounded-md border-0 bg-destructive px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90" v-focus @click="confirmCloseChild">Close</button>
-        </div>
-      </div>
-    </div>
-
-
     <!-- Restore confirm — overwrites files on disk, so it always asks first -->
     <Teleport to="body">
       <div class="fixed inset-0 z-[100] flex items-center justify-center bg-base/60" v-if="restoreTarget" @click.self="restoreTarget = null" @keydown.esc="restoreTarget = null">
@@ -750,6 +732,7 @@ import { useFileTreeStore } from "@/stores/fileTree";
 import { useClaudeChatsStore } from "@/stores/claudeChats";
 import { useSubagentsStore } from "@/stores/subagents";
 import { useChatAttentionStore } from "@/stores/chatAttention";
+import { useNotificationsStore } from "@/stores/notifications";
 import { useProvidersStore } from "@/stores/providers";
 import { agentIconComp } from "@/lib/agentIcons";
 import { modelLabel } from "@/lib/chatModels";
@@ -919,20 +902,18 @@ function closeChildDetail() {
   openChildId.value = null;
 }
 
-// Closing a sub-agent removes it. `remove()` stops its process, drops its
-// stream session and deletes the row (Go cascades any of its own children),
-// so the detail view has to let go of it first or it would sit on an id that
-// no longer exists.
-const closeChildId = ref<number | null>(null);
-function askCloseChild(id: number) {
-  closeChildId.value = id;
-}
-async function confirmCloseChild() {
-  const id = closeChildId.value;
-  closeChildId.value = null;
-  if (id === null) return;
+// Closing a sub-agent archives it (stops its process, keeps the row) — same as
+// archiving a thread: no question, an Undo toast instead.
+function closeChild(id: number) {
+  const title = chatTitle(id);
   if (openChildId.value === id) closeChildDetail();
-  await chats.remove(id);
+  void chats.archive(id);
+  useNotificationsStore().push({
+    type: "info",
+    title: `Closed “${title}”`,
+    duration: 8000,
+    action: { label: "Undo", run: () => chats.unarchive(id) },
+  });
 }
 
 function childAttentionState(chatId: number): AgentAttentionState {

@@ -2861,12 +2861,14 @@ function archiveFromCard() {
     return;
   }
   const chatId = props.chatId;
+  // archive() cascades onto the sub-agents; Undo brings them back too.
+  const kids = childrenOf(chats.sessions, chatId).map((c) => c.id);
   termTabs.close(wsId, tab.id);
   useNotificationsStore().push({
     type: "info",
     title: `Archived “${title}”`,
     duration: 8000,
-    action: { label: "Undo", run: () => termTabs.openChat(wsId, chatId) },
+    action: { label: "Undo", run: () => { termTabs.openChat(wsId, chatId); for (const id of kids) chats.unarchive(id); } },
   });
 }
 
